@@ -22,6 +22,8 @@ neuer Browser-Test „Feinschliff“).
 - Info mit Formel und Quelle: Unterzuckerungen, Standardabweichung, Durchschnitte; Quellen ergänzt (Mittelwert,
   fettfreie Masse, Blutdruck-Schnitte, Serie). Arztbericht: Abschnitt „Berechnungen“, Legende zum Zielbereich-Balken,
   Bildunterschrift zum Tagesprofil.
+- Veröffentlichung: GitHub Pages über GitHub Actions – nur von main und nur, wenn Logik- und Browser-Tests grün
+  sind; vorher prüft der Schritt, dass jede Datei aus der Offline-Liste (ASSETS) dabei ist.
 - Layout: keine Worttrennung mitten in Zahlen/Daten (break-word + Silbentrennung, geschütztes Leerzeichen vor
   Einheiten); Kennzahlen im Bericht auf schmalen Bildschirmen paarweise untereinander.
 
