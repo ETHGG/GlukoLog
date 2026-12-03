@@ -85,6 +85,7 @@ async function layoutChecks(page, label) {
   const r = await page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const overflow = document.documentElement.scrollWidth > vw + 1;
+    const wide = overflow ? [...document.querySelectorAll('#view *, .sheet *')].filter((e) => e.getBoundingClientRect().right > vw + 1).slice(-3).map((e) => `${e.tagName}.${e.className}„${(e.textContent || '').trim().slice(0, 40)}“`) : [];
     const small = [];
     for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea')) {
       const target = el.matches('input[type=checkbox]') ? el : el;
@@ -97,9 +98,9 @@ async function layoutChecks(page, label) {
     for (const el of document.querySelectorAll('.btn, .tab, .seg > button, .chip')) {
       if (el.scrollWidth > el.clientWidth + 1 && !el.querySelector('.tab-label, span')) clipped.push(el.textContent.trim());
     }
-    return { overflow, small, clipped, vw };
+    return { overflow, small, clipped, vw, wide };
   });
-  assert.equal(r.overflow, false, `${label}: seitlicher Überlauf bei ${r.vw} pt`);
+  assert.equal(r.overflow, false, `${label}: seitlicher Überlauf bei ${r.vw} pt ${r.wide.join(' ')}`);
   assert.deepEqual(r.small, [], `${label}: Tippziele unter 44 pt`);
   assert.deepEqual(r.clipped, [], `${label}: abgeschnittene Knöpfe`);
 }
@@ -853,7 +854,7 @@ for (const width of [320, 440]) {
     await tab(page, 'food');
     await layoutChecks(page, 'Ernährung mit Daten');
     const lunch = await page.textContent('[data-key="meal-lunch"]');
-    assert.ok(lunch.includes('105 mg/dL') && lunch.includes('172 mg/dL') && lunch.includes('+67'), lunch);
+    assert.ok(lunch.replace(/\u00a0/g, ' ').includes('105 mg/dL') && lunch.replace(/\u00a0/g, ' ').includes('172 mg/dL') && lunch.includes('+67'), lunch);
     await page.click('[data-key="meal-lunch"] [data-key-info="meal"]');
     await page.waitForTimeout(350);
     assert.ok((await page.textContent('.sheet.open')).includes('ersetzt keinen Laborwert'));
@@ -1258,7 +1259,7 @@ await check('Arztbericht: alle Abschnitte, 14/30/90 Tage, Fußzeile, Druckansich
   await seedMonth(page);
   await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   await sub(page, 'report');
-  let t = await page.textContent('.report');
+  let t = (await page.textContent('.report')).replace(/\u00a0/g, ' ');
   for (const h of ['Blutzucker', 'Tagesprofil', 'Unterzuckerungen', 'Labor-HbA1c', 'Gewicht und Taille', 'Blutdruck', 'Medikamente und Supplements', 'Schritte', 'Training je Woche', 'Kohlenhydrate je Tag']) assert.ok(t.includes(h), `Abschnitt ${h}`);
   assert.ok(t.includes('04.11.2026 – 03.12.2026'), 'Vorgabe 30 Tage');
   assert.ok(t.includes('Persönliches Tagebuch, kein Medizinprodukt.'));
@@ -1292,6 +1293,68 @@ await check('Arztbericht: alle Abschnitte, 14/30/90 Tage, Fußzeile, Druckansich
   await page.waitForTimeout(150);
   assert.ok(await page.locator('.report').count());
 }, { width: 320, scheme: 'dark', clock: NOON });
+
+/** Zahlen, Daten und Werte mit Einheit dürfen nie über zwei Zeilen zerfallen (Wörter dürfen an Silben getrennt werden). */
+async function brokenNumbers(page, root = '#view') {
+  return page.evaluate((root) => {
+    const out = [];
+    const walker = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.parentElement.closest('svg, .sr-only, [hidden]')) continue;
+      const re = /\d[\d.,:/]*(?:\u00a0(?:%|mg\/dL|mmol\/L|Uhr|kg|mmHg|ml|g))?/g;
+      let m;
+      while ((m = re.exec(n.nodeValue))) {
+        if (m[0].length < 2) continue;
+        const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+        const tops = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
+        if (tops.size > 1) out.push(m[0]);
+      }
+    }
+    return out;
+  }, root);
+}
+
+await check('Feinschliff: Zahlen bleiben ganz, Blutdruck gegen eigenes Ziel, ruhiger Unterzucker-Hinweis (320 pt)', async (page) => {
+  await open(page);
+  await seedMonth(page);
+  await page.evaluate(async () => {
+    const { Storage } = window.__GLUKOLOG__;
+    await Storage.put('glucose', { id: 'gt', ts: new Date(2026, 11, 3, 8, 0).getTime(), mgdl: 60, source: 'manual', context: '', note: '' });
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  // Ruhiger Hinweis: Status statt Alarm
+  assert.equal(await page.getAttribute('[data-key="hypo-banner"]', 'role'), 'status');
+  assert.ok((await page.textContent('#view')).includes('▼'), 'Zeichen ▼ statt Pfeil');
+  // Blutdruck-Ziel setzen
+  await sub(page, 'settings');
+  assert.deepEqual(await brokenNumbers(page), [], 'Einstellungen');
+  await page.click('[data-act="open-targets"]');
+  await page.fill('#t-sys', '135');
+  await page.fill('#t-dia', '85');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(400);
+  assert.ok((await page.textContent('#view')).includes('Messungen werden dagegen eingeordnet'));
+  await sub(page, 'health');
+  let t = (await page.textContent('#view')).replace(/\u00a0/g, ' ');
+  assert.ok(t.includes('Dein Ziel: unter 135/85 mmHg'), 'Ziel genannt');
+  assert.ok(/(nicht )?unter deinem Ziel/.test(t), 'Einordnung mit Text');
+  await layoutChecks(page, 'Gesundheit mit Blutdruck-Ziel');
+  // Bericht: Ziel, Berechnungen, keine zerrissenen Zahlen
+  await sub(page, 'report');
+  t = (await page.textContent('.report')).replace(/\u00a0/g, ' ');
+  assert.ok(t.includes('Blutdruck-Ziel: unter 135/85 mmHg'));
+  assert.ok(t.includes('Berechnungen') && t.includes('3,31 + 0,02392'), 'Formeln im Bericht');
+  assert.ok(t.includes('Balken von links'), 'Legende zum Zielbereich-Balken');
+  assert.deepEqual(await brokenNumbers(page), [], 'Arztbericht 320 pt');
+  await layoutChecks(page, 'Arztbericht 320 pt');
+  // Info zu Unterzuckerungen
+  await tab(page, 'stats');
+  await page.click('[data-key-info="hypo-events"]');
+  await page.waitForTimeout(300);
+  assert.ok((await page.textContent('.sheet.open')).includes('höchstens 30 Minuten'));
+}, { width: 320 });
 
 await check('Offline-Start über den Service Worker', async (page, ctx) => {
   await open(page);

@@ -193,7 +193,7 @@ export function parseNum(val) {
  */
 export function parseIntDe(val) {
   const s = typeof val === 'string' ? val.trim().replace(/\s+/g, '') : '';
-  if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
   return parseNum(val);
 }
 export const parseKcal = parseIntDe;
@@ -207,8 +207,11 @@ export const plural = (n, one, many) => `${fmtNum(n, 0)} ${n === 1 ? one : many}
 export const str = (v) => (v === null || v === undefined ? '' : String(v));
 
 /* ---------- Sonstiges ------------------------------------------------------ */
+let uidSeq = 0;
+/** Eindeutige Kennung: Zeit + laufender Zähler + Zufall (auch bei tausenden Einträgen in derselben Millisekunde). */
 export function uid(prefix = 'id') {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  uidSeq = (uidSeq + 1) % 1679616;
+  return `${prefix}_${Date.now().toString(36)}_${uidSeq.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
 export const clone = (obj) => (typeof structuredClone === 'function' ? structuredClone(obj) : JSON.parse(JSON.stringify(obj)));

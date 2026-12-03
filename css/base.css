@@ -128,10 +128,13 @@ main#view {
   width: 100%; border: 0; background: transparent; text-align: left; position: relative;
 }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--separator); }
-.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.row-title { font-weight: 500; overflow-wrap: anywhere; }
-.row-sub { font-size: .875rem; color: var(--text-2); overflow-wrap: anywhere; }
-.row-value { color: var(--text-2); text-align: right; flex: none; max-width: 50%; overflow-wrap: anywhere; }
+.row-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+/* Neben einem Wert behält der Titel genug Platz, damit Wörter nicht zerfallen */
+.row-main:has(+ .row-value) { min-width: min(50%, 9.5em); }
+/* Wörter nur an Silben trennen (lang="de"), nie mitten in Zahlen oder Daten */
+.row-title { font-weight: 500; overflow-wrap: break-word; hyphens: auto; }
+.row-sub { font-size: .875rem; color: var(--text-2); overflow-wrap: break-word; hyphens: auto; }
+.row-value { color: var(--text-2); text-align: right; flex: 0 1 auto; max-width: 50%; overflow-wrap: break-word; }
 .row .chev { color: var(--text-3); width: 18px; height: 18px; }
 .row-icon { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; color: #fff; background: var(--accent); }
 .row-icon .icon { width: 19px; height: 19px; }
@@ -241,7 +244,7 @@ select.input { background-image: none; }
 .sheet-grip { padding: 8px 0 2px; display: flex; justify-content: center; touch-action: none; }
 .sheet-grip::before { content: ""; width: 38px; height: 5px; border-radius: 99px; background: var(--surface-3); }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 2px 8px 8px 20px; touch-action: none; }
-.sheet-title { flex: 1; min-width: 0; font-size: 1.25rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.sheet-title { flex: 1; min-width: 0; font-size: 1.25rem; font-weight: 700; margin: 0; overflow-wrap: break-word; hyphens: auto; }
 .sheet-close { background: var(--surface-2); color: var(--text-2); }
 .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 20px 16px; overscroll-behavior: contain; }
 .sheet-foot { padding: 10px 20px 12px; border-top: 1px solid var(--separator); display: flex; gap: 10px; flex-wrap: wrap; background: var(--surface); }
@@ -255,7 +258,7 @@ select.input { background-image: none; }
   transform: translateY(-20px); opacity: 0; transition: transform .3s var(--ease-spring), opacity .25s;
 }
 .toast.show { transform: translateY(0); opacity: 1; }
-.toast-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.toast-msg { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; font-weight: 500; }
 .toast .btn { min-height: 44px; padding: 0 14px; font-size: .9375rem; }
 
 /* ---------- Bewegung reduzieren ---------- */

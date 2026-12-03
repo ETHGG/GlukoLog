@@ -24,7 +24,7 @@ test('Tageskurve: Formen je Einordnung, Markierungstext maskiert, DST-Tag', () =
 
 test('Tageskurve: Textzusammenfassung', () => {
   const t = dayCurveSummary({ readings, settings: st });
-  assert.match(t, /^3 Werte, davon 1 im Zielbereich\. Niedrigster 62 mg\/dL um 03:00, höchster 210 mg\/dL um 12:00\./);
+  assert.match(t, /^3 Werte, davon 1 im Zielbereich\. Niedrigster 62\smg\/dL um 03:00, höchster 210\smg\/dL um 12:00\./);
   assert.equal(dayCurveSummary({ readings: [], settings: st }), 'Keine Blutzuckerwerte an diesem Tag.');
 });
 

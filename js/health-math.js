@@ -10,14 +10,28 @@ import { LIMITS } from './constants.js';
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 /* ---------- Medikamente & Supplements -------------------------------------------------------
-   meta „medications“: [{ id, name, kind: 'med'|'supp', amount, times: ['08:00'], weekdays: [1..7], active, note }]
+   meta „medications“: [{ id, name, kind: 'med'|'supp', amount, times: ['08:00'], weekdays: [1..7], active, note,
+                          history: [{ until: 'JJJJ-MM-TT', times, weekdays, active }] }]
+   history hält frühere Pläne fest (gültig bis einschließlich „until“), damit Planänderungen die Vergangenheit nicht umschreiben.
    Store „medlog“:     { id, ts, date, medId, slot: '08:00' | '', name, status: 'taken' | 'skipped' }
    ------------------------------------------------------------------------------------------ */
+const normTimes = (list) => Array.from(new Set((Array.isArray(list) ? list : []).map((t) => str(t).trim()).filter((t) => TIME_RE.test(t)))).sort();
+const normWds = (list) => {
+  const wds = Array.isArray(list) ? Array.from(new Set(list.map(Number).filter((d) => d >= 1 && d <= 7))).sort() : [];
+  return wds.length ? wds : [1, 2, 3, 4, 5, 6, 7];
+};
+function normHistory(list) {
+  const out = (Array.isArray(list) ? list : []).filter((h) => isObj(h) && isValidIso(h.until))
+    .map((h) => ({ until: h.until, times: normTimes(h.times), weekdays: normWds(h.weekdays), active: h.active !== false }))
+    .sort((a, b) => a.until.localeCompare(b.until));
+  return out.filter((h, i) => !out[i + 1] || out[i + 1].until !== h.until);
+}
 export function normMedication(m) {
   if (!isObj(m) || !str(m.name).trim()) return null;
-  const times = Array.from(new Set((Array.isArray(m.times) ? m.times : []).map((t) => str(t).trim()).filter((t) => TIME_RE.test(t)))).sort();
-  const wds = Array.isArray(m.weekdays) ? Array.from(new Set(m.weekdays.map(Number).filter((d) => d >= 1 && d <= 7))).sort() : [1, 2, 3, 4, 5, 6, 7];
-  return {
+  const times = normTimes(m.times);
+  const wds = normWds(m.weekdays);
+  const history = normHistory(m.history);
+  const out = {
     ...m,
     id: str(m.id) || uid('med'),
     name: str(m.name).trim().slice(0, 60),
@@ -28,6 +42,30 @@ export function normMedication(m) {
     active: m.active !== false,
     note: str(m.note).trim().slice(0, 200)
   };
+  if (history.length) out.history = history; else delete out.history;
+  return out;
+}
+const schedKey = (p) => JSON.stringify([p.times, p.weekdays, p.active !== false]);
+/** Plan, der an einem Tag galt: der früheste Verlaufseintrag mit until ≥ Tag, sonst der aktuelle. */
+export function planOn(m, date) {
+  for (const h of m.history || []) if (date <= h.until) return h;
+  return m;
+}
+/**
+ * Geänderten Plan sichern: Haben sich Uhrzeiten, Wochentage oder „aktiv“ geändert, gilt der alte Plan bis gestern
+ * weiter (heute zählt schon der neue). Mehrere Änderungen am selben Tag ergeben nur einen Verlaufseintrag.
+ */
+export function withPlanChange(cur, next, today) {
+  const rec = normMedication(next);
+  if (!cur || !rec) return rec;
+  const old = normMedication(cur);
+  if (schedKey(old) === schedKey(rec)) return rec;
+  const until = addDays(today, -1);
+  const createdDay = Number.isFinite(Number(old.createdAt)) ? tsToIso(Number(old.createdAt)) : null;
+  if (createdDay && createdDay > until) return rec;   // erst heute angelegt: keine Vergangenheit
+  const hist = (old.history || []).slice();
+  if (!hist.length || hist[hist.length - 1].until < until) hist.push({ until, times: old.times, weekdays: old.weekdays, active: old.active });
+  return normMedication({ ...rec, history: hist });
 }
 export const normMedicationList = (list) => (Array.isArray(list) ? list : []).map(normMedication).filter(Boolean);
 
@@ -36,8 +74,9 @@ export function dueOn(meds, date) {
   const wd = weekdayOf(date);
   const out = [];
   for (const m of meds) {
-    if (!m.active || !m.weekdays.includes(wd)) continue;
-    const slots = m.times.length ? m.times : [''];
+    const p = planOn(m, date);
+    if (!p.active || !p.weekdays.includes(wd)) continue;
+    const slots = p.times.length ? p.times : [''];
     for (const slot of slots) out.push({ med: m, slot });
   }
   return out.sort((a, b) => (a.slot || '99').localeCompare(b.slot || '99') || a.med.name.localeCompare(b.med.name, 'de'));
@@ -96,12 +135,25 @@ export function bpAverages(vitals, fromTs, toTs) {
 export function parseSleepMinutes(v) {
   const s = str(v).trim();
   if (!s) return null;
-  const hm = s.match(/^(\d{1,2})\s*[:h.]\s*(\d{1,2})\s*(min)?$/i);
-  if (hm && s.includes(':')) { const h = Number(hm[1]); const m = Number(hm[2]); return m < 60 && h <= 24 ? h * 60 + m : null; }
+  // Stunden:Minuten – „7:30“, „7h30“ und „7.30“ (Punkt mit genau zwei Ziffern); Komma = Dezimalstunden („7,5“)
+  const hm = s.match(/^(\d{1,2})\s*(?::|h|\.(?=\d{2}\b))\s*(\d{1,2})\s*(min)?$/i);
+  if (hm) { const h = Number(hm[1]); const m = Number(hm[2]); return m < 60 && h <= 24 ? h * 60 + m : null; }
   const n = parseNum(s.replace(/\s*(std|h|stunden)\.?$/i, ''));
   if (n === null) return null;
   const min = n <= 24 ? Math.round(n * 60) : Math.round(n);
   return min >= 0 && min <= 24 * 60 ? min : null;
+}
+/**
+ * Blutdruck gegen dein eigenes Ziel („systolisch unter … / diastolisch unter …“). Ohne Ziel: null (keine Einordnung).
+ * → { zone: 'in'|'high', symbol, label }
+ */
+export function classifyBp(sys, dia, settings) {
+  const ts = settings && settings.bpTargetSys;
+  const td = settings && settings.bpTargetDia;
+  if (!Number.isFinite(ts) || !Number.isFinite(td) || !Number.isFinite(Number(sys)) || !Number.isFinite(Number(dia))) return null;
+  return Number(sys) < ts && Number(dia) < td
+    ? { zone: 'in', symbol: '●', label: 'unter deinem Ziel' }
+    : { zone: 'high', symbol: '▲', label: 'nicht unter deinem Ziel' };
 }
 export const fmtSleep = (min) => (min === null || min === undefined ? '–' : `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')} h`);
 
@@ -257,7 +309,7 @@ export class HealthAggregator {
    Art: schritte | aktivkcal | ruhepuls | gewicht | blutdruck | blutzucker | schlaf
    Datum: TT.MM.JJJJ oder JJJJ-MM-TT; Uhrzeit HH:MM. Blutdruck: „135/85“ oder zwei Werte. Schlaf in Stunden oder h:mm.
    Trennzeichen ; oder Tab. Zahlen deutsch oder englisch. */
-const SC_KIND = { schritte: 'steps', steps: 'steps', aktivkcal: 'activeKcal', aktivekalorien: 'activeKcal', activeenergy: 'activeKcal', ruhepuls: 'restingHr', restingheartrate: 'restingHr', gewicht: 'weight', weight: 'weight', blutdruck: 'bp', bloodpressure: 'bp', blutzucker: 'glucose', glucose: 'glucose', schlaf: 'sleep', sleep: 'sleep' };
+const SC_KIND = { schritte: 'steps', steps: 'steps', aktivkcal: 'activeKcal', aktivekcal: 'activeKcal', aktivekalorien: 'activeKcal', activeenergy: 'activeKcal', ruhepuls: 'restingHr', restingheartrate: 'restingHr', gewicht: 'weight', weight: 'weight', blutdruck: 'bp', bloodpressure: 'bp', blutzucker: 'glucose', glucose: 'glucose', schlaf: 'sleep', sleep: 'sleep' };
 
 function parseScDate(s) {
   const t = str(s).trim();
@@ -276,6 +328,12 @@ function parseScDate(s) {
 }
 
 /** Text aus dem Kurzbefehl → dasselbe Format wie HealthAggregator.result(), dazu ungelesene Zeilen. */
+/** Ganze Zahl mit deutschem oder englischem Tausendertrenner („7.450“, „7,450“, „7 450“). */
+export function parseIntLoose(v) {
+  const s = str(v).trim().replace(/[\s\u00a0\u202f]/g, '');
+  if (/^[1-9]\d{0,2}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, ''));
+  return parseIntDe(s);
+}
 export function parseShortcutText(text) {
   const out = { steps: [], activeKcal: [], restingHr: [], weight: [], bp: [], glucose: [], sleep: [] };
   const bad = [];
@@ -294,7 +352,7 @@ export function parseShortcutText(text) {
     }
     // ganze Zahlen mit Tausenderpunkt (7.450 Schritte) nicht als Dezimalzahl lesen
     const intKind = kind === 'steps' || kind === 'activeKcal' || kind === 'restingHr';
-    const v = kind === 'sleep' ? parseSleepMinutes(parts[2]) : intKind ? parseIntDe(parts[2]) : parseNum(parts[2]);
+    const v = kind === 'sleep' ? parseSleepMinutes(parts[2]) : intKind ? parseIntLoose(parts[2]) : parseNum(parts[2]);
     if (v === null) { bad.push(n + 1); return; }
     if (kind === 'glucose' || kind === 'weight') out[kind].push({ date: when.date, ts: when.ts, value: kind === 'weight' ? Math.round(v * 100) / 100 : Math.round(/mmol/i.test(parts[3] || '') ? v * 18.016 : v) });
     else out[kind].push({ date: when.date, value: Math.round(v) });

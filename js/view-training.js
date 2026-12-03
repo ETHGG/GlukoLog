@@ -6,7 +6,7 @@
 
 import {
   html, raw, icon, cls, todayIso, addDays, fmtDate, fmtNum, fmtInt, parseNum, parseIntDe, numToInput, plural, haptic, uid, clamp,
-  mondayOf, isoWeek, fmtWeekRange, parseIso, isValidIso, fmtTime, debounce, ringSvg, tsToIso
+  mondayOf, isoWeek, fmtWeekRange, parseIso, isValidIso, fmtTime, debounce, ringSvg, tsToIso, dayStartTs
 } from './utils.js';
 import { moduleOn } from './settings.js';
 import { NOT_MEDICAL } from './constants.js';
@@ -352,8 +352,8 @@ function glucoseCard(d) {
       ${hypoBanner(g.after || g.before)}
     </section>`;
   }
-  const dayEnd = parseIso(d.date).getTime() + 86400000;
-  const cutoff = d.date === todayIso() ? Date.now() - 12 * 3600000 : parseIso(d.date).getTime();
+  const dayEnd = dayStartTs(addDays(d.date, 1));
+  const cutoff = d.date === todayIso() ? Date.now() - 12 * 3600000 : dayStartTs(d.date);
   let last = null;
   for (let i = sorted.length - 1; i >= 0; i--) { const r = sorted[i]; if (r.ts < dayEnd && r.ts >= cutoff) { last = r; break; } }
   const started = d.entries.some((e) => e.sets.some((s) => s.completed));
@@ -825,7 +825,7 @@ Actions['tr-finish'] = async () => {
   openAfterSheet(rec);
 };
 
-function sessionKcal(sess) { return sessionEnergy(sess, bodyKg(), entryUnit); }
+function sessionKcal(sess) { return sessionEnergy(sess, bodyKg(sess.date), entryUnit); }
 
 function openAfterSheet(rec) {
   const sum = sessionSummary(rec, entryUnit);

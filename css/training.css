@@ -38,7 +38,7 @@
 .tr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 4px 12px; }
 .tr-titles { min-width: 0; }
 .tr-titles p { margin: 0; }
-.tr-title { margin: 2px 0 6px; font-size: 1.375rem; overflow-wrap: anywhere; }
+.tr-title { margin: 2px 0 6px; font-size: 1.375rem; overflow-wrap: break-word; hyphens: auto; }
 .tr-ring { position: relative; width: 64px; height: 64px; flex: none; }
 .tr-ring svg { width: 64px; height: 64px; }
 .tr-ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: .875rem; }
@@ -63,7 +63,7 @@
 .ex-head { display: flex; align-items: flex-start; gap: 4px; }
 .ex-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: inherit; text-align: left; padding: 4px; font: inherit; min-height: var(--tap); }
 .ex-titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.ex-name { font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+.ex-name { font-size: 1.125rem; font-weight: 700; overflow-wrap: break-word; hyphens: auto; }
 .ex-chev { width: 18px; height: 18px; color: var(--text-3); transition: transform .2s; flex: none; }
 .ex-card.is-collapsed .ex-chev { transform: rotate(-90deg); }
 .ex-body { display: grid; gap: 8px; margin-top: 6px; }
@@ -118,10 +118,10 @@
 .plan-week-row { display: flex; gap: 12px; padding: 6px 2px; border-bottom: 1px solid var(--separator); }
 .plan-week-row:last-child { border-bottom: 0; }
 .plan-wd { width: 28px; flex: none; font-weight: 700; }
-.plan-wd-name { min-width: 0; overflow-wrap: anywhere; }
+.plan-wd-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .plan-split.is-rest { opacity: .92; }
 .plan-split-head { display: flex; align-items: center; gap: 4px; }
-.plan-split-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text); font: inherit; font-size: 1.125rem; font-weight: 700; text-align: left; min-height: var(--tap); padding: 0; overflow-wrap: anywhere; }
+.plan-split-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text); font: inherit; font-size: 1.125rem; font-weight: 700; text-align: left; min-height: var(--tap); padding: 0; overflow-wrap: break-word; hyphens: auto; }
 .plan-split-name .icon { flex: none; }
 .wd-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; margin: 6px 0 10px; }
 .wd-chip { min-height: 44px; min-width: 0; border-radius: var(--r-sm); border: 1px solid var(--separator); background: var(--surface-2); color: var(--text); font: inherit; font-size: .8125rem; font-weight: 600; padding: 0; }
@@ -134,7 +134,7 @@
 .plan-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; border: 0; background: none; color: var(--text); text-align: left; padding: 8px 10px 8px 0; font: inherit; min-height: var(--tap); }
 .vol-grid { display: grid; gap: 8px; }
 .vol-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.vol-row > span { min-width: 0; overflow-wrap: anywhere; }
+.vol-row > span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .vol-row .input { width: 76px; flex: none; text-align: center; }
 
 /* ---------- Statistik: Training ---------- */
@@ -178,7 +178,7 @@
 .hm-detail-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .hm-ex-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 2px; }
 .hm-ex-list li { display: flex; justify-content: space-between; gap: 8px; }
-.hm-ex-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.hm-ex-list li > span:first-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 
 /* Linie (Verlauf je Übung) */
 .line-chart { width: 100%; height: auto; }

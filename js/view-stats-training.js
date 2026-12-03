@@ -140,13 +140,12 @@ export function trainingGlucoseCard(fromIso, toIso, key = 'bg-train') {
 /* ---------- Verlauf ---------- */
 function historyCard() {
   const list = S.sessions.slice().sort((a, b) => (a.date === b.date ? (b.timestamp || 0) - (a.timestamp || 0) : b.date.localeCompare(a.date))).slice(0, 30);
-  const kg = bodyKg();
   return html`<section class="card" data-key="ts-hist" aria-labelledby="h-tshist">
     <h2 class="card-title" id="h-tshist">${icon('list')}<span class="grow">Letzte Einträge</span>${infoButton('train-kcal', 'Erklärung: Verbrauch je Einheit')}</h2>
     <div class="value-list">${list.map((s) => {
       const w = isWorkoutSession(s);
       const sum = w ? sessionSummary(s, entryUnit) : null;
-      const en = w ? sessionEnergy(s, kg, entryUnit) : null;
+      const en = w ? sessionEnergy(s, bodyKg(s.date), entryUnit) : null;
       const mark = w ? '✓' : s.skipKind === 'sick' ? 'K' : s.skipKind === 'skip' ? '–' : 'P';
       const name = w ? shortSplitName(s.splitName) : (s.skipKind ? SKIP_META[s.skipKind].label : 'Pausentag');
       return html`<button type="button" class="${cls('row row-btn', !w && 'is-muted')}" data-act="ts-open" data-date="${s.date}" data-key="th-${s.id}">

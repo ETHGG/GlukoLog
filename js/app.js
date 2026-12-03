@@ -16,10 +16,10 @@ import { Storage } from './storage.js';
 import { normSettings, currentAge, moduleOn } from './settings.js';
 import { buildBackup, parseBackup, mergeData, countData } from './backup.js';
 import {
-  fmtGlucose, glucoseToInput, fromUnit, unitLabel, classify, plausibility, CONTEXTS, contextName, glucoseStats, hypoEvents,
+  fmtGlucose, glucoseToInput, inputToMgdl, unitLabel, classify, plausibility, CONTEXTS, contextName, glucoseStats, hypoEvents,
   dailyProfile, trendArrow, readingsOn, latestReading, demoReadings
 } from './glucose.js';
-import { parseGlucoseCsv, dedupeAgainst } from './csv.js';
+import { parseGlucoseCsv, dedupeAgainst, OUT_NOTE } from './csv.js';
 import { dayCurveSvg, dayCurveSummary, tirBarSvg, profileSvg } from './charts.js';
 import { normFoodList, normEntryList, normGoalList, normTemplateList, valuesFor, sumEntries } from './nutrition.js';
 import { viewFood, foodDayKv, mealReactionCard } from './view-food.js';
@@ -254,7 +254,7 @@ function viewToday() {
         ${moduleOn(st, 'glucose') ? html`
           <div class="kv-item"><div class="kv-label">${dayStats.basis === 'sensor' ? 'Zeit im Zielbereich' : 'Im Zielbereich'} ${infoBtn('tir')}</div><div class="kv-value">${dayStats.n ? `${fmtNum(dayStats.tir, 0)} %` : '–'}</div><div class="kv-sub">${dayStats.n ? (dayStats.basis === 'sensor' ? 'der Sensorzeit' : `von ${dayStats.n} ${dayStats.n === 1 ? 'Messung' : 'Messungen'}`) : 'keine Werte'}</div></div>
           <div class="kv-item"><div class="kv-label">Mittelwert ${infoBtn('mean')}</div><div class="kv-value">${dayStats.n ? fmtGlucose(dayStats.mean, unit) : '–'}</div><div class="kv-sub">${unitLabel(unit)}</div></div>
-          <div class="kv-item"><div class="kv-label">Unterzuckerungen</div><div class="kv-value">${fmtInt(hypos.length)}</div><div class="kv-sub">unter ${fmtGlucose(st.hypoLimit, unit, true)}</div></div>` : ''}
+          <div class="kv-item"><div class="kv-label">Unterzuckerungen ${infoBtn('hypo-events')}</div><div class="kv-value">${fmtInt(hypos.length)}</div><div class="kv-sub">unter ${fmtGlucose(st.hypoLimit, unit, true)}</div></div>` : ''}
         ${moduleOn(st, 'nutrition') ? html`<div class="kv-item"><div class="kv-label">Kohlenhydrate</div><div class="kv-value">${food.n ? `${fmtInt(food.carbs)} g` : '–'}</div><div class="kv-sub">${food.n ? `${fmtInt(food.kcal)} kcal${food.goalCarbs ? ` · Ziel ${fmtInt(food.goalCarbs)} g KH` : ''}` : 'noch nichts eingetragen'}</div></div>` : ''}
         ${moduleOn(st, 'water') ? html`<div class="kv-item"><div class="kv-label">Wasser</div><div class="kv-value">${fmtInt(daily.waterMl || 0)} ml</div><div class="kv-sub">${st.waterGoalMl ? `Ziel ${fmtInt(st.waterGoalMl)} ml` : ''}</div>
           <div class="mini-btns"><button type="button" class="chip" data-act="water-add" data-ml="250">+250</button><button type="button" class="chip" data-act="water-add" data-ml="500">+500</button></div></div>` : ''}
@@ -311,7 +311,7 @@ function glucoseKpiCard(where) {
           <tr><th scope="row">Über Zielbereich ${infoBtn('tir')}</th><td><span class="lg lg-high" aria-hidden="true">▲</span> ${pct(s.tar)}</td></tr>
           <tr><th scope="row">davon über ${fmtGlucose(250, unit)}</th><td>${pct(s.tar250)}</td></tr>
           <tr><th scope="row">Mittelwert ${infoBtn('mean')}</th><td>${fmtGlucose(s.mean, unit, true)}</td></tr>
-          <tr><th scope="row">Standardabweichung</th><td>${s.sd === null ? '–' : fmtGlucose(s.sd, unit, true)}</td></tr>
+          <tr><th scope="row">Standardabweichung ${infoBtn('sd')}</th><td>${s.sd === null ? '–' : fmtGlucose(s.sd, unit, true)}</td></tr>
           <tr><th scope="row">Variationskoeffizient ${infoBtn('cv')}</th><td>${s.cv === null ? '–' : `${fmtNum(s.cv, 1)} %`}</td></tr>
           <tr><th scope="row">Geschätzter HbA1c (GMI) ${infoBtn('gmi')}</th><td>${s.gmi === null ? html`<span class="muted small">${s.gmiReason}</span>` : `${fmtNum(s.gmi, 1)} %`}</td></tr>
           <tr><th scope="row">Labor-HbA1c ${infoBtn('hba1c')}</th><td>${lab ? html`${fmtNum(lab.value, 1)} %<span class="muted small kpi-sub">${fmtDate(lab.date, 'numeric')}</span>` : html`<span class="muted small">noch keiner</span>`}</td></tr>
@@ -363,7 +363,7 @@ function viewStats() {
         <p class="legend small muted"><span>Linie: Median</span> <span>dunkel: 25–75 %</span> <span>hell: 5–95 %</span></p>` : html`<p class="muted">Noch keine Werte im Zeitraum.</p>`}
     </section>
     <section class="card" data-key="hypo-card" aria-labelledby="h-hypo">
-      <h2 class="card-title" id="h-hypo">${icon('alert')}<span class="grow">Unterzuckerungen</span></h2>
+      <h2 class="card-title" id="h-hypo">${icon('alert')}<span class="grow">Unterzuckerungen</span>${infoBtn('hypo-events')}</h2>
       ${hypos.length ? html`<div class="value-list">${hypos.slice().reverse().slice(0, 20).map((e) => html`<div class="row" data-key="h-${e.start}"><span class="row-main"><span class="row-title">${fmtDate(tsToIso(e.start), 'day')} · ${fmtTime(e.start)} Uhr</span><span class="row-sub">tiefster Wert ${fmtGlucose(e.min, st.glucoseUnit, true)}${e.n > 1 ? ` · ${e.n} Werte bis ${fmtTime(e.end)}` : ''}</span><span class="row-sub">${hypoContext(e.start)}</span></span></div>`)}</div>`
         : html`<p class="muted">Keine Werte unter ${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)} im Zeitraum.</p>`}
     </section>
@@ -465,8 +465,8 @@ Actions['glucose-edit'] = (el) => { const r = S.glucose.find((x) => x.id === el.
 Actions['glucose-save'] = async (el) => {
   const sheet = topSheet().el;
   const unit = S.settings.glucoseUnit;
-  const raw0 = parseNum(fieldVal(sheet, 'value'));
-  const mgdl = raw0 === null ? null : Math.round(fromUnit(raw0, unit));
+  const old0 = el.dataset.id ? S.glucose.find((x) => x.id === el.dataset.id) : null;
+  const mgdl = inputToMgdl(fieldVal(sheet, 'value'), unit, old0 ? old0.mgdl : null);
   const p = plausibility(mgdl);
   if (p === 'invalid') return showFormError(`Bitte einen Wert eingeben (${unit === 'mmol' ? 'z. B. 6,4' : 'z. B. 115'} ${unitLabel(unit)}).`);
   const date = fieldVal(sheet, 'date') || S.day;
@@ -643,6 +643,7 @@ Actions['csv-import'] = () => {
           <tr><td>Neu</td><td>${fmtInt(c.fresh.length)}</td></tr>
           <tr><td>Schon vorhanden / doppelt</td><td>${fmtInt(c.duplicates)}</td></tr>
           <tr><td>Übersprungene Zeilen</td><td>${fmtInt(r.skipped)}</td></tr>
+          ${r.outOfRange ? html`<tr><td>Außerhalb des Messbereichs (LO/HI)</td><td>${fmtInt(r.outOfRange)}</td></tr>` : ''}
           <tr><td>Einheit in der Datei</td><td>${unitLabel(r.unit)}</td></tr>
           ${first ? html`<tr><td>Zeitraum</td><td>${fmtDate(tsToIso(first.ts), 'numeric')} – ${fmtDate(tsToIso(last.ts), 'numeric')}</td></tr>` : ''}
         </table>
@@ -650,6 +651,7 @@ Actions['csv-import'] = () => {
           ${chipGroup('csvOrder', r.order, [{ value: 'dmy', label: 'Tag/Monat/Jahr' }, { value: 'mdy', label: 'Monat/Tag/Jahr' }])}
           <p class="hint">Die Datei lässt beides zu. Prüfe den ersten Wert unten.</p></div>` : ''}
         ${c.fresh.length ? html`<p class="section-label">Erste Werte</p><div class="list">${c.fresh.slice(0, 5).map((x, i) => html`<div class="row" data-key="csv-${i}"><span class="row-main"><span class="row-title">${fmtDate(tsToIso(x.ts), 'numeric')} · ${fmtTime(x.ts)} Uhr</span></span><span class="row-value">${fmtGlucose(x.mgdl, unit, true)}</span></div>`)}</div>` : html`<p class="muted">Keine neuen Werte – alles war schon da.</p>`}
+        ${r.outOfRange ? html`<p class="hint">„LO“ wird als 39 mg/dL, „HI“ als 401 mg/dL gespeichert – mit Hinweis im Eintrag, weil der Sensor den genauen Wert nicht kennt.</p>` : ''}
         <p class="hint">Zeiten ohne Zeitzonenangabe gelten als Ortszeit dieses Geräts (inkl. Sommerzeit).</p>`;
     },
     foot: () => (S.csv && S.csv.res ? html`<button type="button" class="btn" data-act="csv-reset"><span>Andere Datei</span></button><button type="button" class="btn primary" data-act="csv-apply" ${S.csv.fresh.length ? '' : raw('disabled')}><span>${fmtInt(S.csv.fresh.length)} übernehmen</span></button>` : null),
@@ -672,7 +674,7 @@ Form.hooks.csvOrder = (value) => { if (S.csv && S.csv.text) csvAnalyse(S.csv.tex
 Actions['csv-apply'] = async () => {
   const c = S.csv;
   if (!c || !c.fresh.length) return;
-  const recs = c.fresh.map((r) => ({ id: uid('s'), ts: r.ts, mgdl: r.mgdl, source: r.source, context: '', note: '' }));
+  const recs = c.fresh.map((r) => ({ id: uid('s'), ts: r.ts, mgdl: r.mgdl, source: r.source, context: '', note: r.bound ? OUT_NOTE[r.bound] : '' }));
   await Storage.putMany('glucose', recs);
   S.glucose = S.glucose.concat(recs).sort((a, b) => a.ts - b.ts);
   S.counts.glucose = S.glucose.length;
@@ -748,7 +750,7 @@ function viewSettings() {
       ${navRow({ act: 'open-targets', iconName: 'alert', title: 'Unterzucker-Grenze', sub: SOURCE_LABEL[st.hypoSource], value: `unter ${fmtGlucose(st.hypoLimit, unit)}`, color: '#ff3b30' })}
       ${navRow({ act: 'open-hypo-plan', iconName: 'edit', title: 'Vorgehen bei Unterzucker', sub: st.hypoPlan ? st.hypoPlan : HYPO_PLAN_HINT, color: '#ff9500' })}
       ${navRow({ act: 'open-targets', iconName: 'drop', title: 'HbA1c-Ziel', sub: st.hba1cTarget === null ? 'noch keins' : SOURCE_LABEL[st.hba1cTargetSource], value: st.hba1cTarget === null ? '–' : `${fmtNum(st.hba1cTarget, 1)} %`, color: '#5856d6' })}
-      ${navRow({ act: 'open-targets', iconName: 'heart', title: 'Blutdruck-Ziel', sub: st.bpTargetSys === null ? 'noch keins – Werte ohne Einordnung' : SOURCE_LABEL[st.bpTargetSource], value: st.bpTargetSys === null ? '–' : `${st.bpTargetSys}/${st.bpTargetDia}`, color: '#ff2d55' })}
+      ${navRow({ act: 'open-targets', iconName: 'heart', title: 'Blutdruck-Ziel', sub: st.bpTargetSys === null ? 'noch keins – Werte ohne Einordnung' : `${SOURCE_LABEL[st.bpTargetSource] || 'selbst genannt'} · Messungen werden dagegen eingeordnet`, value: st.bpTargetSys === null ? '–' : `${st.bpTargetSys}/${st.bpTargetDia}`, color: '#ff2d55' })}
       ${navRow({ act: 'open-targets', iconName: 'water', title: 'Tagesziele', sub: 'Wasser und Schritte', value: `${st.waterGoalMl === null ? '–' : `${fmtInt(st.waterGoalMl)} ml`} · ${st.stepsGoal === null ? '–' : fmtInt(st.stepsGoal)}`, color: '#0a84ff' })}
     </div>
 
@@ -939,7 +941,7 @@ Actions['save-targets'] = async () => {
   const el = topSheet().el;
   const st = { ...S.settings };
   const unit = st.glucoseUnit;
-  const g = (name) => { const v = parseNum(fieldVal(el, name)); return v === null ? null : Math.round(fromUnit(v, unit)); };
+  const g = (name) => inputToMgdl(fieldVal(el, name), unit, S.settings[name]);
   const lo = g('targetLow');
   const hi = g('targetHigh');
   const hypo = g('hypoLimit');
@@ -1020,7 +1022,24 @@ Object.assign(INFO, {
   },
   mean: {
     title: 'Mittelwert',
-    text: ['Arithmetisches Mittel aller Werte im gewählten Zeitraum: Summe ÷ Anzahl. Mit Sensordaten werden nur Sensorwerte gemittelt, sonst deine Handmessungen.']
+    text: [
+      'Arithmetisches Mittel aller Werte im gewählten Zeitraum: Summe ÷ Anzahl. Mit Sensordaten werden nur Sensorwerte gemittelt, sonst deine Handmessungen.',
+      'Quelle: mittlere Glukose als Kennzahl nach Battelino T. et al., Diabetes Care 2019 (Time-in-Range-Konsens).'
+    ]
+  },
+  sd: {
+    title: 'Standardabweichung (SD)',
+    text: [
+      'Wie weit die Werte im Mittel um den Mittelwert streuen: SD = √( Σ (Wert − Mittelwert)² ÷ (Anzahl − 1) ) – die Stichproben-Standardabweichung, in derselben Einheit wie die Werte.',
+      'Quelle: Danne T. et al., „International Consensus on Use of Continuous Glucose Monitoring“, Diabetes Care 2017.'
+    ]
+  },
+  'hypo-events': {
+    title: 'Unterzuckerungen (Zählung)',
+    text: [
+      'Gezählt werden Ereignisse, nicht einzelne Werte: Werte unter deiner Unterzucker-Grenze, die höchstens 30 Minuten auseinanderliegen, bilden ein Ereignis. Angezeigt werden Beginn, tiefster Wert und Anzahl der Werte.',
+      'Das ist eine einfache eigene Zählung. Die Konsens-Definition für Sensordaten verlangt zusätzlich mindestens 15 Minuten unter der Grenze (Danne T. et al., „International Consensus on Use of Continuous Glucose Monitoring“, Diabetes Care 2017) – mit Handmessungen lässt sich die Dauer nicht bestimmen.'
+    ]
   },
   cv: {
     title: 'Variationskoeffizient (CV)',
@@ -1254,6 +1273,10 @@ Actions['reset-all'] = async () => {
   const two = await confirmDialog({ title: 'Wirklich alles löschen?', message: 'Das kann nicht rückgängig gemacht werden. Hast du ein Backup?', ok: 'Endgültig löschen', danger: true });
   if (!two) return;
   cancelTrainingDrafts();
+  // Offene „Rückgängig“-Hinweise weg, damit nichts Altes in die leere Datenbank zurückgeschrieben wird
+  const toastWrap = document.getElementById('toasts');
+  if (toastWrap) toastWrap.replaceChildren();
+  Object.assign(S, { lastWater: null, lastRemovedEntry: null, lastCopy: null });
   await Storage.clearAll();
   try { localStorage.removeItem(THEME_KEY); } catch (_) { /* egal */ }
   // Auch im Arbeitsspeicher alles zurück (loadAll liest die nun leere Datenbank)

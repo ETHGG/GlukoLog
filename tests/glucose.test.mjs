@@ -155,13 +155,15 @@ test('LibreView (deutsch): Kopfzeile nach Metadaten, Verlauf + Scan, Notizen üb
   assert.equal(d.duplicates, 1);
 });
 
-test('Dexcom (englisch): nur EGV, „Low“ und Alarme/Insulin übersprungen', () => {
+test('Dexcom (englisch): nur EGV, Alarme/Insulin übersprungen, „Low“ als unter Messbereich', () => {
   const r = parseGlucoseCsv(fx('dexcom-en.csv'));
   assert.equal(r.ok, true);
-  assert.deepEqual(r.rows.map((x) => x.mgdl), [140, 98]);
-  assert.equal(r.skipped >= 3, true);
+  assert.deepEqual(r.rows.map((x) => x.mgdl), [140, 39, 98]);
+  assert.equal(r.rows[1].bound, 'low');
+  assert.equal(r.outOfRange, 1);
+  assert.equal(r.skipped >= 2, true);
   assert.equal(fmtTime(r.rows[0].ts), '01:55');
-  assert.equal(tsToIso(r.rows[1].ts), '2026-10-25');
+  assert.equal(tsToIso(r.rows[2].ts), '2026-10-25');
 });
 
 test('Andere: Semikolon, getrennte Datum/Uhrzeit-Spalten, mmol/L an den Werten erkannt', () => {

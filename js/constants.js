@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.6.0';
-export const APP_BUILD = '0.6.0';
+export const APP_VERSION = '0.7.0';
+export const APP_BUILD = '0.7.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -123,6 +123,19 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.7.0',
+    date: '2026-12-03',
+    items: [
+      'Feinschliff nach zwei unabhängigen Prüfungen: Gewicht und Maße am selben Tag (z. B. aus Apple Health oder einer Sicherung) werden zusammengeführt statt überschrieben.',
+      'Medikamentenplan: Änderungen gelten ab heute – frühere Tage behalten den Plan, der damals galt.',
+      'Sensor-CSV: Werte „LO“/„HI“ außerhalb des Messbereichs werden mit Hinweis übernommen statt verworfen.',
+      'Blutdruck: Hast du ein Ziel eingetragen, werden Messungen und Schnitte dagegen eingeordnet (● / ▲ mit Text).',
+      'Mehr Erklärungen mit Formel und Quelle (Unterzuckerungen, Standardabweichung, Durchschnitte) und ein Abschnitt „Berechnungen“ im Arztbericht.',
+      'Darstellung: Zahlen, Daten und Einheiten brechen auf kleinen iPhones nicht mehr mitten im Wort um; einheitliche Zeichen ▼ ● ▲ für die Einordnung.',
+      'Kleinigkeiten: Tausenderpunkt bei kcal und Gramm, Schlaf „7.30“ als 7:30, englische Tausender im Kurzbefehl, mmol/L-Werte bleiben beim bloßen Sichern unverändert.'
+    ]
+  },
   {
     v: '0.6.0',
     date: '2026-12-03',

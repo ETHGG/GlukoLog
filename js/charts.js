@@ -4,7 +4,7 @@
    Alle Texte werden maskiert.
    ========================================================================== */
 
-import { esc, fmtNum, fmtTime, dayStartTs, pad2 } from './utils.js';
+import { esc, fmtNum, fmtTime, dayStartTs, addDays, pad2 } from './utils.js';
 import { toUnit, fmtGlucose, classify } from './glucose.js';
 
 const f1 = (n) => (Math.round(n * 10) / 10).toString();
@@ -22,7 +22,7 @@ export function dayCurveSvg({ readings, dayIso, settings, markers = [], width = 
   const w = width - padL - padR;
   const h = height - padT - padB;
   const t0 = dayStartTs(dayIso);
-  const t1 = t0 + 24 * 3600000;          // Sommerzeit-Tage: Position nach Uhrzeit, nicht nach ms
+  const t1 = dayStartTs(addDays(dayIso, 1));   // 23 bzw. 25 Stunden an Umstellungstagen; Position nach Uhrzeit
   const hourOf = (ts) => { const d = new Date(ts); return d.getHours() + d.getMinutes() / 60; };
   const vals = readings.map((r) => r.mgdl);
   const yMax = Math.max(250, settings.targetHigh + 40, ...vals.map((v) => v + 20));

@@ -152,11 +152,14 @@ export async function ensureMachine(exerciseId) {
   return m;
 }
 
-/** Körpergewicht für den Verbrauch: letzter Eintrag, sonst Steckbrief. */
-export function bodyKg() {
-  const w = Array.isArray(S.bodyWeights) && S.bodyWeights.length ? S.bodyWeights.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] : null;
-  const kg = w ? Number(w.kg ?? w.weight) : NaN;
-  return Number.isFinite(kg) && kg >= 30 && kg <= 350 ? kg : (S.settings.startWeightKg || 75);
+/** Körpergewicht für den Verbrauch: Gewicht, das am Tag der Einheit galt (letzter Check-in mit Gewicht bis dahin), sonst Steckbrief. */
+export function bodyKg(date = todayIso()) {
+  const list = (Array.isArray(S.bodyWeights) ? S.bodyWeights : []).filter((w) => Number.isFinite(Number(w.kg)) && Number(w.kg) >= 30 && Number(w.kg) <= 350)
+    .slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  let hit = null;
+  for (const w of list) { if (w.date <= date) hit = w; else break; }
+  if (!hit && list.length) hit = list[0];
+  return hit ? Number(hit.kg) : (S.settings.startWeightKg || 75);
 }
 
 /* ---------- Speichern ---------- */

@@ -11,7 +11,7 @@ import { Storage } from './storage.js';
 import { moduleOn } from './settings.js';
 import { normWeightList } from './body-math.js';
 import {
-  normMedication, normMedicationList, dueOn, logFor, dayAdherence, medStreak, bpAverages, parseSleepMinutes, fmtSleep,
+  normMedicationList, withPlanChange, dueOn, logFor, dayAdherence, medStreak, bpAverages, classifyBp, parseSleepMinutes, fmtSleep,
   HEALTH_KINDS, parseShortcutText, planHealthImport, healthSummary, readHealthFile
 } from './health-math.js';
 import { S, Actions, render, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, updateDaily, nowTime, dayLabel, INFO } from './core.js';
@@ -239,7 +239,7 @@ Actions['med-save'] = async (el) => {
   const wds = Form.values.wd.split(',').filter(Boolean).map(Number);
   if (!wds.length) return showFormError('Bitte mindestens einen Wochentag wählen.');
   const cur = el.dataset.id ? S.medications.find((m) => m.id === el.dataset.id) : null;
-  const rec = normMedication({ ...(cur || { id: uid('med'), createdAt: Date.now() }), name, amount: fieldVal(sheet, 'amount'), note: fieldVal(sheet, 'note'), kind: Form.values.kind, times, weekdays: wds, active: Form.values.active !== '0' });
+  const rec = withPlanChange(cur, { ...(cur || { id: uid('med'), createdAt: Date.now() }), name, amount: fieldVal(sheet, 'amount'), note: fieldVal(sheet, 'note'), kind: Form.values.kind, times, weekdays: wds, active: Form.values.active !== '0' }, todayIso());
   await saveMeds(cur ? S.medications.map((m) => (m.id === cur.id ? rec : m)) : S.medications.concat(rec));
   closeSheetIf('med-edit');
   refreshSheet('meds-plan');
@@ -320,7 +320,7 @@ Actions['daily-edit'] = (el) => {
           <div class="field"><label for="dv-steps">Schritte</label><input class="input" id="dv-steps" name="steps" inputmode="numeric" autocomplete="off" value="${d.steps ? String(d.steps) : ''}"></div>
           <div class="field"><label for="dv-kcal">Aktive kcal</label><input class="input" id="dv-kcal" name="kcal" inputmode="numeric" autocomplete="off" value="${d.activeKcal ? numToInput(d.activeKcal) : ''}"></div>
         </div>` : ''}
-      <p class="hint">Schlaf als 7:30 oder 7,5 Stunden. Leere Felder werden entfernt.</p>
+      <p class="hint">Schlaf als 7:30 (auch 7.30) oder 7,5 Stunden. Leere Felder werden entfernt.</p>
       <p class="error-text" data-error hidden></p>`,
     foot: () => html`<button type="button" class="btn" data-act="sheet-close"><span>Abbrechen</span></button><button type="button" class="btn primary" data-act="daily-save" data-date="${date}"><span>Sichern</span></button>`
   });
@@ -362,7 +362,9 @@ function bpCard() {
   const now = Date.now();
   const a7 = bpAverages(S.vitals, now - 7 * DAY_MS, now);
   const a30 = bpAverages(S.vitals, now - 30 * DAY_MS, now);
-  const fmt = (x) => (x ? `${x.sys}/${x.dia}` : '–');
+  const st = S.settings;
+  const mark = (x) => { const c = x && classifyBp(x.sys, x.dia, st); return c ? html`<span class="bp-mark bp-${c.zone}" aria-hidden="true">${c.symbol}</span><span class="sr-only">${c.label}: </span>` : ''; };
+  const fmt = (x) => (x ? html`${mark(x)}${x.sys}/${x.dia}` : '–');
   const recent = S.vitals.slice().reverse().slice(0, S.bpShowAll ? 200 : 6);
   return html`
     <section class="card" data-key="bp" aria-labelledby="h-bp">
@@ -374,7 +376,8 @@ function bpCard() {
           <tr><th scope="row">Ø 30 Tage</th><td>${fmt(a30.morning)}</td><td>${fmt(a30.evening)}</td><td>${fmt(a30.all)}</td></tr>
         </table>
         <p class="hint">mmHg · morgens 4–12 Uhr, abends ab 17 Uhr · ${plural(a30.n, 'Messung', 'Messungen')} in 30 Tagen ${infoBtn('bp-avg')}</p>
-        <div class="value-list">${recent.map((v) => html`<div class="row" data-key="bp-${v.id}"><span class="row-main"><span class="row-title"><span class="num">${v.sys}/${v.dia}</span> mmHg${v.pulse ? html` · Puls <span class="num">${v.pulse}</span>` : ''}</span><span class="row-sub">${fmtDate(tsToIso(v.ts), 'day')} · ${fmtTime(v.ts)} Uhr${v.source === 'health' ? ' · Apple Health' : ''}</span></span>
+        ${st.bpTargetSys !== null ? html`<p class="hint">Dein Ziel: unter ${st.bpTargetSys}/${st.bpTargetDia} mmHg · <span aria-hidden="true">●</span> unter deinem Ziel · <span aria-hidden="true">▲</span> nicht unter deinem Ziel</p>` : ''}
+        <div class="value-list">${recent.map((v) => html`<div class="row" data-key="bp-${v.id}"><span class="row-main"><span class="row-title"><span class="num">${v.sys}/${v.dia}</span> mmHg${v.pulse ? html` · Puls <span class="num">${v.pulse}</span>` : ''}</span><span class="row-sub">${fmtDate(tsToIso(v.ts), 'day')} · ${fmtTime(v.ts)} Uhr${v.source === 'health' ? ' · Apple Health' : ''}</span>${(() => { const c = classifyBp(v.sys, v.dia, st); return c ? html`<span class="row-sub"><span class="bp-mark bp-${c.zone}" aria-hidden="true">${c.symbol}</span> ${c.label}</span>` : ''; })()}</span>
           <button type="button" class="icon-btn" data-act="bp-delete" data-id="${v.id}" aria-label="${`Messung ${v.sys}/${v.dia} vom ${fmtDate(tsToIso(v.ts), 'numeric')} löschen`}">${icon('trash')}</button></div>`)}</div>
         ${S.vitals.length > recent.length ? html`<button type="button" class="link" data-act="bp-all">Alle ${fmtInt(S.vitals.length)} zeigen</button>` : ''}`}
     </section>`;
@@ -428,7 +431,7 @@ Actions['hi-howto'] = () => {
       </ol>
       <p class="field-label">Erwartetes Format – eine Zeile je Wert</p>
       <pre class="code-box">${SC_EXAMPLE}</pre>
-      <p class="hint">Art; Datum[ Uhrzeit]; Wert. Trennzeichen Semikolon oder Tabulator. Blutdruck als 134/86, Schlaf als 7:20 oder 7,3 Stunden, Blutzucker in mg/dL (mit „; mmol“ dahinter in mmol/L). Alternativ in der Health-App: Profil › „Alle Gesundheitsdaten exportieren“ und die export.zip hier wählen.</p>`
+      <p class="hint">Art; Datum[ Uhrzeit]; Wert. Trennzeichen Semikolon oder Tabulator. Blutdruck als 134/86, Schlaf als 7:20 (auch 7.20) oder 7,3 Stunden, Blutzucker in mg/dL (mit „; mmol“ dahinter in mmol/L). Alternativ in der Health-App: Profil › „Alle Gesundheitsdaten exportieren“ und die export.zip hier wählen.</p>`
   });
 };
 
@@ -545,7 +548,7 @@ Actions['hi-apply'] = async () => {
 
 /* ---------- Erklärungen ---------- */
 Object.assign(INFO, {
-  'med-streak': { title: 'Serie', text: ['Zählt die Tage in Folge, an denen alle geplanten Einnahmen abgehakt sind – rückwärts ab heute. Ein heute noch offener Tag unterbricht die Serie nicht; Tage ohne Plan werden übersprungen.', 'Nur eine Zählung deiner Haken – keine Bewertung.'] },
-  'bp-avg': { title: 'Blutdruck-Schnitte', text: ['Arithmetisches Mittel der systolischen und diastolischen Werte im Zeitraum, getrennt nach Uhrzeit der Messung: morgens 4–12 Uhr, abends ab 17 Uhr.', 'Messungen zwischen 12 und 17 Uhr zählen nur in „alle“.'] }
+  'med-streak': { title: 'Serie', text: ['Zählt die Tage in Folge, an denen alle geplanten Einnahmen abgehakt sind – rückwärts ab heute. Ein heute noch offener Tag unterbricht die Serie nicht; Tage ohne Plan werden übersprungen.', 'Nur eine Zählung deiner Haken – keine Bewertung.', 'Quelle: eigene Zählung von GlukoLog aus deinem Einnahme-Tagebuch; geplante Zeitpunkte nach dem Plan, der am jeweiligen Tag galt.'] },
+  'bp-avg': { title: 'Blutdruck-Schnitte', text: ['Arithmetisches Mittel der systolischen und diastolischen Werte im Zeitraum, getrennt nach Uhrzeit der Messung: morgens 4–12 Uhr, abends ab 17 Uhr.', 'Messungen zwischen 12 und 17 Uhr zählen nur in „alle“.', 'Getrennte Morgen- und Abendwerte wie bei der Blutdruck-Selbstmessung üblich (Mancia G. et al., „2023 ESH Guidelines for the management of arterial hypertension“, J Hypertens 2023, Abschnitt Selbstmessung). Eingeordnet wird nur gegen ein Ziel, das du selbst eingetragen hast.'] }
 });
 

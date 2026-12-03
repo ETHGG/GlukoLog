@@ -110,18 +110,23 @@ export function latestBodyValues(list) {
  */
 export function mergeCheckins(older, newer) {
   return normWeight({
-    id: older.id, date: older.date, createdAt: newer.createdAt,
+    ...older, ...newer,
+    id: older.id, date: older.date, createdAt: Math.max(Number(older.createdAt) || 0, Number(newer.createdAt) || 0) || newer.createdAt,
     kg: newer.kg !== undefined ? newer.kg : older.kg,
     m: { ...(older.m || {}), ...(newer.m || {}) },
     note: newer.note || older.note
   });
 }
-/** Nach Datum sortiert, je Datum höchstens ein Wert (der zuletzt angelegte gewinnt). */
+/**
+ * Nach Datum sortiert, je Datum ein Check-in. Mehrere Einträge am selben Tag (z. B. aus einer Sicherung
+ * oder dem Health-Import) werden feldweise zusammengeführt – der zuletzt angelegte gewinnt je Feld, nichts geht verloren.
+ */
 export function normWeightList(list) {
   const byDate = new Map();
-  for (const w of (Array.isArray(list) ? list : []).map(normWeight).filter(Boolean)) {
+  const all = (Array.isArray(list) ? list : []).map(normWeight).filter(Boolean).sort((a, b) => a.createdAt - b.createdAt);
+  for (const w of all) {
     const cur = byDate.get(w.date);
-    if (!cur || w.createdAt >= cur.createdAt) byDate.set(w.date, w);
+    byDate.set(w.date, cur ? (mergeCheckins(cur, w) || cur) : w);
   }
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }

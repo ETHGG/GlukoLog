@@ -7,7 +7,7 @@
    ========================================================================== */
 
 import { MG_PER_MMOL, DAY_MS } from './constants.js';
-import { fmtNum, tsToIso } from './utils.js';
+import { fmtNum, parseNum, tsToIso } from './utils.js';
 
 export const toUnit = (mgdl, unit) => (unit === 'mmol' ? mgdl / MG_PER_MMOL : mgdl);
 export const fromUnit = (v, unit) => (unit === 'mmol' ? v * MG_PER_MMOL : v);
@@ -17,7 +17,7 @@ export const unitLabel = (unit) => (unit === 'mmol' ? 'mmol/L' : 'mg/dL');
 export function fmtGlucose(mgdl, unit = 'mgdl', withUnit = false) {
   if (mgdl === null || mgdl === undefined || !Number.isFinite(Number(mgdl))) return '–';
   const s = unit === 'mmol' ? fmtNum(Math.round(toUnit(mgdl, unit) * 10) / 10, 1) : fmtNum(Math.round(mgdl), 0);
-  return withUnit ? `${s} ${unitLabel(unit)}` : s;
+  return withUnit ? `${s}\u00a0${unitLabel(unit)}` : s;   // geschütztes Leerzeichen: Zahl und Einheit bleiben zusammen
 }
 
 /** Wert für ein Eingabefeld in der gewählten Einheit (Komma als Dezimaltrenner). */
@@ -25,6 +25,16 @@ export function glucoseToInput(mgdl, unit = 'mgdl') {
   if (mgdl === null || mgdl === undefined) return '';
   const v = unit === 'mmol' ? Math.round(toUnit(mgdl, unit) * 10) / 10 : Math.round(mgdl);
   return String(v).replace('.', ',');
+}
+
+/**
+ * Eingabe → mg/dL. Steht im Feld noch genau der vorbelegte Text, bleibt der gespeicherte Wert erhalten
+ * (sonst würde z. B. 6,4 mmol/L beim bloßen Sichern aus 115 mg/dL 115,3 → 115 bzw. 116 machen).
+ */
+export function inputToMgdl(text, unit, oldMgdl = null) {
+  if (oldMgdl !== null && oldMgdl !== undefined && String(text).trim() === glucoseToInput(oldMgdl, unit)) return oldMgdl;
+  const v = parseNum(text);
+  return v === null ? null : Math.round(fromUnit(v, unit));
 }
 
 /** Situationen beim Messen. */
@@ -55,9 +65,10 @@ export function classify(mgdl, settings) {
   const lo = settings.targetLow;
   const hi = settings.targetHigh;
   const hypo = mgdl < settings.hypoLimit;
-  if (mgdl < lo) return { zone: 'low', hypo, label: 'unter Zielbereich', symbol: '↓' };
-  if (mgdl > hi) return { zone: 'high', hypo, label: 'über Zielbereich', symbol: '↑' };
-  return { zone: 'in', hypo, label: 'im Zielbereich', symbol: '✓' };
+  // Dieselben Zeichen wie in Kurven, Legenden und Bericht – bewusst andere als die Trendpfeile (↑ ↓) der Sensorwerte
+  if (mgdl < lo) return { zone: 'low', hypo, label: 'unter Zielbereich', symbol: '▼' };
+  if (mgdl > hi) return { zone: 'high', hypo, label: 'über Zielbereich', symbol: '▲' };
+  return { zone: 'in', hypo, label: 'im Zielbereich', symbol: '●' };
 }
 
 /* ---------- Statistik-Helfer ---------- */

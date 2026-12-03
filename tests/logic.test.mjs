@@ -142,7 +142,7 @@ test('Alter zählt ab der Angabe weiter', () => {
 /* ---------- Blutzucker-Einordnung ---------- */
 test('Einordnung nur gegen eigene Zielwerte, immer mit Text und Symbol', () => {
   const s = normSettings(null);
-  assert.deepEqual(classify(65, s), { zone: 'low', hypo: true, label: 'unter Zielbereich', symbol: '↓' });
+  assert.deepEqual(classify(65, s), { zone: 'low', hypo: true, label: 'unter Zielbereich', symbol: '▼' });
   assert.equal(classify(70, s).zone, 'in');
   assert.equal(classify(180, s).zone, 'in');
   assert.equal(classify(181, s).zone, 'high');
@@ -156,7 +156,7 @@ test('Einheiten mg/dL ↔ mmol/L', () => {
   assert.equal(fmtGlucose(126), '126');
   assert.equal(fmtGlucose(126, 'mmol'), '7');
   assert.equal(fmtGlucose(100, 'mmol'), '5,6');
-  assert.equal(fmtGlucose(100, 'mmol', true), '5,6 mmol/L');
+  assert.equal(fmtGlucose(100, 'mmol', true), '5,6\u00a0mmol/L');
   assert.equal(glucoseToInput(100, 'mmol'), '5,6');
   assert.equal(Math.round(fromUnit(5.6, 'mmol')), 101);
 });

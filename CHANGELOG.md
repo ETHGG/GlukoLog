@@ -2,6 +2,29 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.7.0 – 03.12.2026 · Etappe 7: Feinschliff & unabhängige Prüfung
+Zwei Prüf-Agenten ohne Vorwissen über den Code (A: Daten und Rechenlogik, B: Regeln, Darstellung, Barrierefreiheit,
+Sicherheit). Jeder bestätigte Befund ist behoben und mit einem Test abgesichert (tests/polish.test.mjs, 11 Tests;
+neuer Browser-Test „Feinschliff“).
+- Daten: Check-ins am selben Datum werden feldweise zusammengeführt (normWeightList/mergeCheckins, unbekannte
+  Felder bleiben) – vorher verlor z. B. ein Health-Gewicht die Maße desselben Tages.
+- Medikamente: Planänderungen (Uhrzeiten, Wochentage, pausiert) schreiben einen Verlauf `history` (gültig bis
+  gestern); dueOn und die Einnahme-Statistik nutzen den Plan, der am Tag galt. Schema nur erweitert.
+- Sensor-CSV: „LO/Low/niedrig“ → 39 mg/dL, „HI/High/hoch“ → 401 mg/dL mit Hinweis im Eintrag und Zeile in der Vorschau.
+- mmol/L: unverändert gesicherte Werte (Messwert, Zielbereich, Unterzucker-Grenze) behalten ihren mg/dL-Wert.
+- Zahlen: kcal/Gramm mit Tausenderpunkt, „0.450“ nicht als 450, Kurzbefehl „7,450“ Schritte, Schlaf „7.30“ = 7:30.
+- Training: Blutzucker-Fenster und Tageskurve korrekt an Tagen der Zeitumstellung; Verbrauch je Einheit mit dem
+  Gewicht, das am Tag der Einheit galt. Kennungen (uid) mit Zähler – keine Dubletten bei Massenimport.
+- Zurücksetzen räumt offene „Rückgängig“-Hinweise ab.
+- Blutdruck gegen das eigene Ziel (● unter deinem Ziel / ▲ nicht unter deinem Ziel, immer mit Text); ohne Ziel keine Einordnung.
+- Einordnung Blutzucker mit ▼ ● ▲ (wie Kurven und Bericht), getrennt von den Trendpfeilen.
+- Unterzucker-Hinweis als ruhiger Status (role="status") statt Alarm.
+- Info mit Formel und Quelle: Unterzuckerungen, Standardabweichung, Durchschnitte; Quellen ergänzt (Mittelwert,
+  fettfreie Masse, Blutdruck-Schnitte, Serie). Arztbericht: Abschnitt „Berechnungen“, Legende zum Zielbereich-Balken,
+  Bildunterschrift zum Tagesprofil.
+- Layout: keine Worttrennung mitten in Zahlen/Daten (break-word + Silbentrennung, geschütztes Leerzeichen vor
+  Einheiten); Kennzahlen im Bericht auf schmalen Bildschirmen paarweise untereinander.
+
 ## 0.6.0 – 03.12.2026 · Etappe 6: Statistik & Arztbericht
 - Statistik-Bereiche Blutzucker · Training · Ernährung · Körper · Gesundheit (nur eingeschaltete Module),
   Zeitraum 14/30/90 Tage für Ernährung, Körper, Gesundheit.

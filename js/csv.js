@@ -156,6 +156,7 @@ export function parseGlucoseCsv(text, opts = {}) {
   const unit = headerUnit || (vals.length && vals[Math.floor(vals.length / 2)] < 35 ? 'mmol' : 'mgdl');
   const rows = [];
   let skipped = 0;
+  let outOfRange = 0;
   for (const cells of data) {
     if (cols.type >= 0) {
       const t = norm(cells[cols.type]);
@@ -165,26 +166,47 @@ export function parseGlucoseCsv(text, opts = {}) {
     const ts = parseDateTime(timeOf(cells), order);
     let mgdl = null;
     let source = 'sensor';
+    let bound = '';
     for (const g of cols.glucose) {
       const raw = String(cells[g.i] ?? '').trim();
-      let v = parseNum(raw);
-      if (v === null && /^(niedrig|low)$/i.test(raw)) v = null;
-      if (v === null) continue;
+      const v = parseNum(raw);
+      if (v === null) {
+        // Werte außerhalb des Messbereichs schreiben Sensoren als Text („LO“, „Low“, „HI“, „High“)
+        const b = outOfRangeWord(raw);
+        if (!b) continue;
+        bound = b;
+        mgdl = b === 'low' ? OUT_LOW_MGDL : OUT_HIGH_MGDL;
+        source = g.kind;
+        break;
+      }
       mgdl = (g.unit || unit) === 'mmol' ? v * MG_PER_MMOL : v;
       source = g.kind;
       break;
     }
     if (ts === null || mgdl === null || mgdl < 10 || mgdl > 1000) { skipped++; continue; }
-    rows.push({ ts, mgdl: Math.round(mgdl), source });
+    if (bound) outOfRange++;
+    rows.push(bound ? { ts, mgdl, source, bound } : { ts, mgdl: Math.round(mgdl), source });
   }
   rows.sort((a, b) => a.ts - b.ts);
   return {
     ok: rows.length > 0,
     error: rows.length ? undefined : 'Keine gültigen Messwerte gefunden.',
-    rows, unit, order, ambiguousOrder: det.ambiguous && !opts.order, delimiter, skipped,
+    rows, unit, order, ambiguousOrder: det.ambiguous && !opts.order, delimiter, skipped, outOfRange,
     header: splitCsvLine(lines[headerIdx], delimiter), columns: cols.glucose.map((g) => g.name)
   };
 }
+
+/** Ersatzwerte für „außerhalb des Messbereichs“: Grenze knapp darunter bzw. darüber, mit Hinweis im Eintrag. */
+export const OUT_LOW_MGDL = 39;
+export const OUT_HIGH_MGDL = 401;
+/** „LO“/„Low“/„niedrig“ → 'low', „HI“/„High“/„hoch“ → 'high', sonst ''. */
+export function outOfRangeWord(raw) {
+  const t = String(raw || '').trim().toLowerCase();
+  if (/^(lo|low|niedrig|zu niedrig)$/.test(t)) return 'low';
+  if (/^(hi|high|hoch|zu hoch)$/.test(t)) return 'high';
+  return '';
+}
+export const OUT_NOTE = { low: 'Sensor: unter dem Messbereich (LO)', high: 'Sensor: über dem Messbereich (HI)' };
 
 /**
  * Neue Werte gegen vorhandene (und gegeneinander) prüfen: Dubletten (±1 min, gleicher Wert) fallen weg.

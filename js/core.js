@@ -134,7 +134,7 @@ export function showFormError(msg) {
 export function hypoBanner(reading) {
   const st = S.settings;
   if (!reading || reading.mgdl >= st.hypoLimit) return '';
-  return html`<section class="banner calm" data-key="hypo-banner" role="alert">${icon('alert')}<div class="banner-body">
+  return html`<section class="banner calm" data-key="hypo-banner" role="status">${icon('alert')}<div class="banner-body">
     <p class="banner-title">Wert unter deiner Unterzucker-Grenze (${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)})</p>
     <p>${fmtGlucose(reading.mgdl, st.glucoseUnit, true)} um ${fmtTime(reading.ts)} Uhr.</p>
     ${st.hypoPlan ? html`<p class="hypo-plan"><strong>Dein Vorgehen:</strong> ${st.hypoPlan}</p>` : html`<p>${HYPO_PLAN_HINT} <button type="button" class="link" data-act="open-hypo-plan">Jetzt eintragen</button></p>`}

@@ -6,7 +6,7 @@
    ========================================================================== */
 
 import { isTrainingDay } from './training-state.js';
-import { html, raw, icon, fmtNum, fmtInt, parseNum, numToInput, todayIso, addDays, fmtDate, uid, haptic, TIME_RE, plural, debounce } from './utils.js';
+import { html, raw, icon, fmtNum, fmtInt, parseIntDe as parseNum, numToInput, todayIso, addDays, fmtDate, uid, haptic, TIME_RE, plural, debounce } from './utils.js';
 import { Storage } from './storage.js';
 import { moduleOn } from './settings.js';
 import { NOT_MEDICAL } from './constants.js';

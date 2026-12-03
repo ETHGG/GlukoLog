@@ -15,7 +15,7 @@
 .rep-block { display: block; }
 .rep-none { color: var(--text-2); font-style: italic; }
 .rep-table { width: 100%; border-collapse: collapse; font-size: .875rem; margin: 6px 0; }
-.rep-table th, .rep-table td { text-align: left; padding: 4px 6px 4px 0; vertical-align: top; border-bottom: 1px solid var(--separator); overflow-wrap: anywhere; }
+.rep-table th, .rep-table td { text-align: left; padding: 4px 6px 4px 0; vertical-align: top; border-bottom: 1px solid var(--separator); overflow-wrap: break-word; hyphens: auto; }
 .rep-table th { font-weight: 500; color: var(--text-2); }
 .rep-table td { font-variant-numeric: tabular-nums; }
 .rep-list td:last-child { text-align: right; }
@@ -92,3 +92,10 @@
 
 /* Auswahlfelder mit Pfeil (Zusammenhänge) */
 select.input { padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
+
+/* Schmale Bildschirme: die Kennzahlen-Tabelle (zwei Paare je Zeile) stapelt sich zu Paaren untereinander */
+@media screen and (max-width: 480px) {
+  .rep-kpi, .rep-kpi tbody { display: block; }
+  .rep-kpi tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .rep-kpi td { text-align: right; padding-right: 0; }
+}

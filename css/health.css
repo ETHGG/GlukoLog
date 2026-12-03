@@ -86,3 +86,8 @@ details.measures .input { background: var(--surface); }
 .preview-table th + th { text-align: right; }
 .preview-table td.num { text-align: right; font-weight: 600; padding-left: 8px; }
 .preview-table td .kpi-sub { display: block; font-weight: 400; }
+
+/* Blutdruck gegen das eigene Ziel: Zeichen + Text, Farbe nur zusätzlich */
+.bp-mark { font-size: .8em; margin-right: 3px; }
+.bp-in { color: var(--in); }
+.bp-high { color: var(--high); }
