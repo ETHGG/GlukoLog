@@ -1,0 +1,136 @@
+/* ==========================================================================
+   GlukoLog · Stammdaten & Konstanten
+   Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
+   ========================================================================== */
+
+export const APP_VERSION = '0.1.0';
+export const APP_BUILD = '0.1.0';
+export const BACKUP_APP_ID = 'GLUKOLOG';
+export const BACKUP_VERSION = 1;
+export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
+export const IRONLOG_MAX_VERSION = 10;
+
+export const DAY_MS = 86400000;
+export const MG_PER_MMOL = 18.016;
+
+export const WEEKDAYS_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+export const MONTHS_SHORT = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'];
+
+/** Plausibilitätsgrenzen (großzügig, Abschnitt 3). */
+export const LIMITS = {
+  weightKg: [30, 350],
+  heightCm: [120, 230],
+  circumferenceCm: [10, 250],
+  age: [14, 110],
+  glucoseMgdl: [20, 600],       // außerhalb: Rückfrage
+  glucoseHardMgdl: [10, 1000],  // außerhalb: nicht speicherbar
+  hba1c: [3, 20],
+  sys: [60, 260],
+  dia: [30, 160],
+  waterGoalMl: [0, 10000],
+  stepsGoal: [0, 100000]
+};
+
+/** Module (alle an- und abschaltbar). */
+export const MODULES = [
+  { id: 'glucose', name: 'Blutzucker' },
+  { id: 'nutrition', name: 'Ernährung' },
+  { id: 'training', name: 'Krafttraining' },
+  { id: 'body', name: 'Körper & Gewicht' },
+  { id: 'sleep', name: 'Schlaf & Ruhepuls' },
+  { id: 'activity', name: 'Schritte & Aktivität' },
+  { id: 'water', name: 'Wasser' },
+  { id: 'meds', name: 'Medikamente & Supplements' },
+  { id: 'bp', name: 'Blutdruck' },
+  { id: 'mood', name: 'Stimmung & Energie' }
+];
+export const MODULE_IDS = MODULES.map((m) => m.id);
+
+/** Akzentfarben (Liquid Glass, wählbar). Werte in theme.css. */
+export const ACCENTS = [
+  { id: 'blau', name: 'Blau' },
+  { id: 'indigo', name: 'Indigo' },
+  { id: 'gruen', name: 'Grün' },
+  { id: 'mint', name: 'Mint' },
+  { id: 'orange', name: 'Orange' },
+  { id: 'pink', name: 'Pink' },
+  { id: 'lila', name: 'Lila' },
+  { id: 'graphit', name: 'Graphit' }
+];
+export const APPEARANCES = [
+  { id: 'auto', name: 'Automatisch (wie iPhone)', short: 'Auto' },
+  { id: 'light', name: 'Hell', short: 'Hell' },
+  { id: 'dark', name: 'Dunkel', short: 'Dunkel' }
+];
+export const THEME_KEY = 'glukolog_theme';
+
+/** Herkunft eines Zielwertes – wird in Einstellungen und Bericht angezeigt. */
+export const SOURCE_LABEL = {
+  default: 'allgemeine Vorgabe (Time-in-Range-Konsens 2019), mit deinem Arzt abstimmen',
+  self: 'selbst genannt, mit deinem Arzt abstimmen',
+  doctor: 'mit dem Arzt abgestimmt'
+};
+
+export const HYPO_PLAN_HINT = 'Bitte mit deinem Arzt ein Vorgehen festlegen und hier eintragen.';
+export const NOT_MEDICAL = 'Persönliches Tagebuch, kein Medizinprodukt.';
+
+/** Steckbrief (Startwerte). Alles unter Mehr › Einstellungen änderbar. */
+export const DEFAULT_SETTINGS = Object.freeze({
+  name: '',
+  sex: 'm',
+  heightCm: 186,
+  age: 44,
+  ageAsOf: '2026-12-03',
+  startWeightKg: 156,
+  targetWeightKg: 120,
+  diabetesType: '2',
+  diagnosisDate: null,           // „vor etwa 2 Wochen“ – genaues Datum trägst du selbst ein
+  glucoseUnit: 'mgdl',           // Anzeige: mgdl | mmol (intern immer mg/dL)
+  targetLow: 70,
+  targetHigh: 180,
+  targetSource: 'default',
+  hypoLimit: 70,
+  hypoSource: 'default',
+  hypoPlan: '',
+  hba1cTarget: 7.0,
+  hba1cTargetSource: 'self',
+  bpTargetSys: null,
+  bpTargetDia: null,
+  bpTargetSource: null,
+  waterGoalMl: 2500,
+  stepsGoal: 6000,
+  reportDays: 30,
+  modules: Object.fromEntries(MODULE_IDS.map((id) => [id, true])),
+  accent: 'blau',
+  appearance: 'auto'
+});
+
+/** Bereiche der Datenbank. */
+export const RECORD_STORES = ['glucose', 'vitals', 'medlog', 'daily', 'exercises', 'machines', 'splits', 'sessions'];
+export const META_KEYS = [
+  'settings', 'medications', 'nutriFoods', 'nutriLog', 'nutriGoals', 'nutriTemplates', 'bodyWeights', 'bodyProfile',
+  'weightGoals', 'labValues', 'drafts', 'volumeTargets', 'lastBackupAt', 'seenChangelog', 'preUpdateSnapshot', 'appBuild'
+];
+/** Meta-Schlüssel, die ins Backup gehören (Schnappschuss und Zeitstempel nicht). */
+export const BACKUP_META_KEYS = META_KEYS.filter((k) => !['preUpdateSnapshot', 'lastBackupAt', 'seenChangelog', 'appBuild'].includes(k));
+
+export const STORE_LABELS = {
+  glucose: 'Blutzuckerwerte', vitals: 'Blutdruckwerte', medlog: 'Einnahmen', daily: 'Tageswerte',
+  exercises: 'Übungen', machines: 'Geräte', splits: 'Trainingstage', sessions: 'Trainingseinheiten',
+  nutriFoods: 'Lebensmittel', nutriLog: 'Ernährungseinträge', bodyWeights: 'Körper-Check-ins',
+  medications: 'Medikamente', labValues: 'Laborwerte', nutriTemplates: 'Mahlzeiten-Vorlagen'
+};
+
+export const CHANGELOG = [
+  {
+    v: '0.1.0',
+    date: '2026-12-03',
+    items: [
+      'Erste Fassung: Gerüst mit Tabs Heute, Ernährung, Training, Statistik und Mehr im Liquid-Glass-Stil, hell und dunkel automatisch, Akzentfarbe wählbar.',
+      'Einstellungen mit deinem Steckbrief, Zielwerten (mit Herkunft gekennzeichnet) und Modulen zum An- und Abschalten.',
+      'Backup sichern (Teilen-Menü oder Download) und einspielen mit Vorschau – auch IRONLOG-Backups. Vor jedem Update ein automatischer Schnappschuss.',
+      'Läuft komplett offline; alle Daten bleiben auf deinem Gerät.'
+    ]
+  }
+];

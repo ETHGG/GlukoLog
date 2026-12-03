@@ -1,0 +1,11 @@
+/* ==========================================================================
+   GlukoLog · Diagramme (eigene SVGs, keine Bibliothek)
+   ========================================================================== */
+
+.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart text { font-family: var(--font); font-size: 11px; fill: var(--text-2); }
+.chart .grid { stroke: var(--separator); stroke-width: 1; }
+.chart .band { fill: color-mix(in srgb, var(--in) 14%, transparent); }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.chart-summary { font-size: .875rem; color: var(--text-2); margin: 6px 0 0; }

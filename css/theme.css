@@ -1,0 +1,159 @@
+/* ==========================================================================
+   GlukoLog · Farben & Glas („Liquid Glass“)
+   Hell/dunkel automatisch (prefers-color-scheme) oder fest über data-theme.
+   Akzent über data-accent. Glas NUR für Bedienelemente; Text liegt auf festen
+   Flächen (Kontrast ≥ 4,5 : 1). Transparenz reduzieren / Kontrast erhöhen →
+   feste Flächen.
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-round: ui-rounded, -apple-system, "SF Pro Rounded", system-ui, sans-serif;
+  --r-xs: 10px;
+  --r-sm: 14px;
+  --r-md: 20px;
+  --r-lg: 26px;
+  --r-xl: 34px;
+  --tap: 44px;
+  --tabbar-h: 64px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --ease-spring: cubic-bezier(.32, 1.25, .5, 1);
+  --ease: cubic-bezier(.25, .8, .25, 1);
+}
+
+/* ---------- Hell (Standard) ---------- */
+:root, :root[data-theme="light"] {
+  --bg: #f2f2f7;
+  --bg-grad-1: #e9eefb;
+  --bg-grad-2: #f6eef6;
+  --surface: #ffffff;
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+  --text: #1c1c1e;
+  --text-2: #4a4a50;          /* 8,3:1 auf Weiß */
+  --text-3: #6c6c72;          /* 5,0:1 auf Weiß */
+  --separator: rgba(60, 60, 67, .18);
+  --glass: rgba(255, 255, 255, .62);
+  --glass-strong: rgba(255, 255, 255, .82);
+  --glass-border: rgba(255, 255, 255, .75);
+  --glass-edge: rgba(0, 0, 0, .08);
+  --glass-shine: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 55%);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .08);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .06), 0 2px 10px rgba(0, 0, 0, .05);
+  --scrim: rgba(0, 0, 0, .28);
+  /* Einordnung (immer zusammen mit Symbol/Text) */
+  --low: #c4281c;
+  --low-bg: #fde8e6;
+  --in: #1b7f3b;
+  --in-bg: #e3f5e8;
+  --high: #a15c00;
+  --high-bg: #fff1d6;
+  --danger: #c4281c;
+  --ok: #1b7f3b;
+  --on-btn: #ffffff;
+}
+
+/* ---------- Dunkel ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000;
+    --bg-grad-1: #0b1020;
+    --bg-grad-2: #160b18;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --surface-3: #3a3a3c;
+    --text: #f5f5f7;
+    --text-2: #c7c7cc;
+    --text-3: #a1a1a8;          /* 7,1:1 auf #1c1c1e */
+    --separator: rgba(255, 255, 255, .14);
+    --glass: rgba(44, 44, 46, .55);
+    --glass-strong: rgba(44, 44, 46, .82);
+    --glass-border: rgba(255, 255, 255, .14);
+    --glass-edge: rgba(0, 0, 0, .5);
+    --glass-shine: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 55%);
+    --shadow: 0 10px 34px rgba(0, 0, 0, .55), 0 1px 3px rgba(0, 0, 0, .4);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5);
+    --scrim: rgba(0, 0, 0, .55);
+    --low: #ff8a80;
+    --low-bg: #3b1714;
+    --in: #6fdc8c;
+    --in-bg: #12301b;
+    --high: #ffc35c;
+    --high-bg: #3a2a0c;
+    --danger: #ff8a80;
+    --ok: #6fdc8c;
+    --on-btn: #000000;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg-grad-1: #0b1020;
+  --bg-grad-2: #160b18;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --surface-3: #3a3a3c;
+  --text: #f5f5f7;
+  --text-2: #c7c7cc;
+  --text-3: #a1a1a8;
+  --separator: rgba(255, 255, 255, .14);
+  --glass: rgba(44, 44, 46, .55);
+  --glass-strong: rgba(44, 44, 46, .82);
+  --glass-border: rgba(255, 255, 255, .14);
+  --glass-edge: rgba(0, 0, 0, .5);
+  --glass-shine: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 55%);
+  --shadow: 0 10px 34px rgba(0, 0, 0, .55), 0 1px 3px rgba(0, 0, 0, .4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5);
+  --scrim: rgba(0, 0, 0, .55);
+  --low: #ff8a80;
+  --low-bg: #3b1714;
+  --in: #6fdc8c;
+  --in-bg: #12301b;
+  --high: #ffc35c;
+  --high-bg: #3a2a0c;
+  --danger: #ff8a80;
+  --ok: #6fdc8c;
+  --on-btn: #000000;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
+
+/* ---------- Akzentfarben (Text-Variante mit ≥ 4,5 : 1) ---------- */
+:root { --accent: #0a6cdf; --accent-text: #0a5fc4; --on-accent: #ffffff; }
+:root[data-accent="indigo"] { --accent: #4f46e5; --accent-text: #4338ca; }
+:root[data-accent="gruen"] { --accent: #1f8a3c; --accent-text: #19702f; }
+:root[data-accent="mint"] { --accent: #00897b; --accent-text: #00695c; }
+:root[data-accent="orange"] { --accent: #d95f00; --accent-text: #a84a00; }
+:root[data-accent="pink"] { --accent: #d6246e; --accent-text: #b01c5a; }
+:root[data-accent="lila"] { --accent: #8e44c9; --accent-text: #7a35b0; }
+:root[data-accent="graphit"] { --accent: #48484a; --accent-text: #3a3a3c; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --accent: #3d95ff; --accent-text: #6cb0ff; --on-accent: #ffffff; }
+  :root:not([data-theme="light"])[data-accent="indigo"] { --accent: #6d66ff; --accent-text: #a5a0ff; }
+  :root:not([data-theme="light"])[data-accent="gruen"] { --accent: #2fa84f; --accent-text: #6fdc8c; }
+  :root:not([data-theme="light"])[data-accent="mint"] { --accent: #14a394; --accent-text: #5fe0d0; }
+  :root:not([data-theme="light"])[data-accent="orange"] { --accent: #e0700f; --accent-text: #ffaa5c; }
+  :root:not([data-theme="light"])[data-accent="pink"] { --accent: #e0407f; --accent-text: #ff8ab5; }
+  :root:not([data-theme="light"])[data-accent="lila"] { --accent: #a55ee0; --accent-text: #d0a3ff; }
+  :root:not([data-theme="light"])[data-accent="graphit"] { --accent: #8e8e93; --accent-text: #d1d1d6; --on-accent: #000000; }
+}
+:root[data-theme="dark"] { --accent: #3d95ff; --accent-text: #6cb0ff; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="indigo"] { --accent: #6d66ff; --accent-text: #a5a0ff; }
+:root[data-theme="dark"][data-accent="gruen"] { --accent: #2fa84f; --accent-text: #6fdc8c; }
+:root[data-theme="dark"][data-accent="mint"] { --accent: #14a394; --accent-text: #5fe0d0; }
+:root[data-theme="dark"][data-accent="orange"] { --accent: #e0700f; --accent-text: #ffaa5c; }
+:root[data-theme="dark"][data-accent="pink"] { --accent: #e0407f; --accent-text: #ff8ab5; }
+:root[data-theme="dark"][data-accent="lila"] { --accent: #a55ee0; --accent-text: #d0a3ff; }
+:root[data-theme="dark"][data-accent="graphit"] { --accent: #8e8e93; --accent-text: #d1d1d6; --on-accent: #000000; }
+
+/* ---------- Transparenz reduzieren / Kontrast erhöhen → feste Flächen ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--surface); --glass-strong: var(--surface); }
+}
+@media (prefers-contrast: more) {
+  :root { --glass: var(--surface); --glass-strong: var(--surface); --glass-border: var(--text-3); --separator: var(--text-3); --text-3: var(--text-2); }
+}

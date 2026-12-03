@@ -1,0 +1,26 @@
+/* ==========================================================================
+   GlukoLog · Ansichten
+   ========================================================================== */
+
+.today-head { display: flex; align-items: flex-end; gap: 12px; margin: 0 0 14px; }
+.today-head .grow { flex: 1; min-width: 0; }
+
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.kv-item { background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; min-width: 0; }
+.kv-label { font-size: .8125rem; color: var(--text-2); }
+.kv-value { font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+
+.stage-note { display: flex; gap: 10px; align-items: center; color: var(--text-2); font-size: .9375rem; }
+.stage-note .icon { color: var(--text-3); }
+
+.preview-table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.preview-table td { padding: 8px 0; border-bottom: 1px solid var(--separator); }
+.preview-table td:last-child { text-align: right; font-weight: 600; }
+
+.changelog h3 { margin: 16px 0 6px; font-size: 1.0625rem; }
+.changelog ul { margin: 0; padding-left: 20px; }
+.changelog li { margin: 0 0 6px; }
+
+.steps-list { margin: 0; padding-left: 22px; }
+.steps-list li { margin: 0 0 8px; }
+.source-tag { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; color: var(--text-2); }

@@ -1,0 +1,74 @@
+# GlukoLog: Tests bei jedem Push. Veröffentlichung auf GitHub Pages nur von main
+# und nur, wenn ALLE Tests grün sind.
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logik:
+    name: Logik-Tests und ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Logik-Tests
+        run: npm test
+      - name: Nicht definierte Namen (ESLint)
+        run: npm run lint
+
+  browser:
+    name: Browser-Tests (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: logik
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Playwright und Chromium installieren
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Browser-Tests
+        run: npm run test:e2e
+
+  pages:
+    name: Veröffentlichen (GitHub Pages)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [logik, browser]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nur die App-Dateien zusammenstellen
+        run: |
+          mkdir _site
+          cp -r index.html sw.js manifest.webmanifest .nojekyll css js icons vendor _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

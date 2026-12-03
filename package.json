@@ -1,0 +1,18 @@
+{
+  "name": "glukolog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GlukoLog – persönliches Diabetes-Tagebuch (PWA ohne Build-Schritt). package.json dient nur den Tests.",
+  "type": "module",
+  "scripts": {
+    "test": "TZ=Europe/Berlin node --test tests/*.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "lint": "eslint js sw.js",
+    "test:all": "npm test && npm run lint && npm run test:e2e"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0"
+  },
+  "engines": { "node": ">=20" }
+}
