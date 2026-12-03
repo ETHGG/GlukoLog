@@ -31,6 +31,8 @@ import { viewTrainingStats, trainingGlucoseCard } from './view-stats-training.js
 import { normWeightList } from './body-math.js';
 import { viewBody, bodyTodayKv, syncTargetFromProfile } from './view-body.js';
 import { viewHealth, loadHealth, medsTodayKv, sleepTodayKv } from './view-health.js';
+import { viewNutritionStats, viewBodyStats, viewHealthStats, correlationCard, daysSeg } from './view-stats-more.js';
+import { viewReport } from './view-report.js';
 import {
   S, Actions, render, setRenderer, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, navRow, updateDaily, nowTime, dayLabel,
   hypoBanner, zoneBadge, INFO
@@ -120,7 +122,7 @@ async function takeSnapshot(reason, toBuild = APP_BUILD) {
 
 /* ---------- Kopfzeile & Tabs ---------- */
 const TAB_TITLES = { today: 'Heute', food: 'Ernährung', training: 'Training', stats: 'Statistik', more: 'Mehr' };
-const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte', body: 'Körper & Gewicht', health: 'Gesundheit' };
+const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte', body: 'Körper & Gewicht', health: 'Gesundheit', report: 'Arztbericht' };
 
 function renderTopbar() {
   const title = S.sub ? SUB_TITLES[S.sub] : TAB_TITLES[S.tab];
@@ -146,6 +148,7 @@ function renderView() {
   else if (S.tab === 'more' && S.sub === 'library') out = viewLibrary();
   else if (S.tab === 'more' && S.sub === 'body') out = viewBody();
   else if (S.tab === 'more' && S.sub === 'health') out = viewHealth();
+  else if (S.tab === 'more' && S.sub === 'report') out = viewReport();
   else if (S.tab === 'today') out = viewToday();
   else if (S.tab === 'food') out = moduleOn(S.settings, 'nutrition') ? viewFood() : viewPlaceholder('food');
   else if (S.tab === 'training') out = moduleOn(S.settings, 'training') ? viewTraining() : viewPlaceholder('training');
@@ -324,14 +327,26 @@ function glucoseKpiCard(where) {
 const latestLab = (type) => S.labValues.filter((l) => l.type === type).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
 
 /* ---------- Statistik › Blutzucker ---------- */
+const STATS_AREAS = [
+  { id: 'glucose', label: 'Blutzucker', on: (st) => moduleOn(st, 'glucose') },
+  { id: 'training', label: 'Training', on: (st) => moduleOn(st, 'training') },
+  { id: 'nutrition', label: 'Ernährung', on: (st) => moduleOn(st, 'nutrition') },
+  { id: 'body', label: 'Körper', on: (st) => moduleOn(st, 'body') },
+  { id: 'health', label: 'Gesundheit', on: (st) => ['sleep', 'activity', 'water', 'meds', 'bp', 'mood'].some((m) => moduleOn(st, m)) }
+];
 function viewStats() {
   const st = S.settings;
-  const gl = moduleOn(st, 'glucose');
+  const areas = STATS_AREAS.filter((a) => a.on(st));
+  if (!areas.length) return viewPlaceholder('stats');
+  const area = areas.some((a) => a.id === S.statsArea) ? S.statsArea : areas[0].id;
   const tr = moduleOn(st, 'training');
-  if (!gl && !tr) return viewPlaceholder('stats');
-  const area = !gl ? 'training' : (!tr ? 'glucose' : S.statsArea);
-  const seg = gl && tr ? html`<div class="seg stats-area" role="group" aria-label="Bereich" data-key="stats-area"><button type="button" data-act="stats-area" data-v="glucose" aria-pressed="${String(area === 'glucose')}">Blutzucker</button><button type="button" data-act="stats-area" data-v="training" aria-pressed="${String(area === 'training')}">Training</button></div>` : '';
-  if (area === 'training') return html`${pageHead('Statistik', 'Training')}${seg}${viewTrainingStats()}<p class="disclaimer">${NOT_MEDICAL}</p>`;
+  const seg = areas.length > 1 ? html`<div class="chips stats-area" role="group" aria-label="Bereich" data-key="stats-area">${areas.map((a) => html`<button type="button" class="chip" data-act="stats-area" data-v="${a.id}" aria-pressed="${String(area === a.id)}">${a.label}</button>`)}</div>` : '';
+  const label = areas.find((a) => a.id === area).label;
+  const tail = html`${correlationCard()}<div class="btn-row" style="margin:4px 0 14px" data-key="stats-report"><button type="button" class="btn" data-act="go-sub" data-sub="report">${icon('share')}<span>Arztbericht</span></button></div><p class="disclaimer">${NOT_MEDICAL}</p>`;
+  if (area === 'training') return html`${pageHead('Statistik', label)}${seg}${viewTrainingStats()}${tail}`;
+  if (area === 'nutrition') return html`${pageHead('Statistik', label)}${seg}${daysSeg()}${viewNutritionStats()}${tail}`;
+  if (area === 'body') return html`${pageHead('Statistik', label)}${seg}${daysSeg()}${viewBodyStats()}${tail}`;
+  if (area === 'health') return html`${pageHead('Statistik', label)}${seg}${daysSeg()}${viewHealthStats()}${tail}`;
   const days = S.kpiDays;
   const [from, to] = periodRange(days);
   const inRange = S.glucose.filter((r) => r.ts >= from && r.ts <= to);
@@ -354,7 +369,7 @@ function viewStats() {
     </section>
     ${moduleOn(st, 'nutrition') ? mealReactionCard(from, to) : ''}
     ${tr ? trainingGlucoseCard(tsToIso(from), tsToIso(to)) : ''}
-    <p class="disclaimer">${NOT_MEDICAL}</p>`;
+    ${tail}`;
 }
 
 /** Was war vor einer Unterzuckerung (4 h davor)? Nur beschreibend. */
@@ -700,9 +715,8 @@ function viewMore() {
       ${moduleOn(S.settings, 'body') ? navRow({ act: 'go-sub', data: { sub: 'body' }, iconName: 'scale', title: 'Körper & Gewicht', sub: S.bodyWeights.length ? `${S.bodyWeights.length} ${S.bodyWeights.length === 1 ? 'Check-in' : 'Check-ins'}` : 'Gewicht, Umfänge, Ziel', color: '#5856d6' }) : ''}
       ${navRow({ act: 'go-sub', data: { sub: 'health' }, iconName: 'heart', title: 'Gesundheit', sub: 'Medikamente, Schlaf, Puls, Blutdruck, Apple Health', color: '#ff2d55' })}
     </div>
-    <div class="section-label">Kommt in einer späteren Etappe</div>
-    <div class="list" data-key="more-later">
-      <div class="row"><span class="row-icon" style="background:#5856d6">${icon('chart')}</span><span class="row-main"><span class="row-title">Arztbericht</span><span class="row-sub">Etappe 6 · Vorgabe ${S.settings.reportDays} Tage</span></span></div>
+    <div class="list" data-key="more-report">
+      ${navRow({ act: 'go-sub', data: { sub: 'report' }, iconName: 'chart', title: 'Arztbericht', sub: `druckbar · Vorgabe ${S.settings.reportDays} Tage`, color: '#5856d6' })}
     </div>
     <div class="list" data-key="more-info">
       ${navRow({ act: 'open-changelog', iconName: 'sparkle', title: 'Was ist neu?', value: unseen ? 'Neu' : `Version ${APP_VERSION}`, color: '#ff9500' })}

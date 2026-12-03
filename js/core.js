@@ -60,7 +60,12 @@ export const S = {
   bpShowAll: false,
   wgEdit: null,
   medEditTimes: null,
-  statsArea: 'glucose',   // Statistik: 'glucose' | 'training'
+  statsArea: 'glucose',   // Statistik: 'glucose' | 'training' | 'nutrition' | 'body' | 'health'
+  statsDays: 30,          // Zeitraum der Bereiche Ernährung, Körper, Gesundheit
+  corrA: 'glucoseMean',
+  corrB: 'carbs',
+  corrLag: false,
+  reportDays: null,       // Arztbericht: null = Vorgabe aus den Einstellungen
   progressKey: null
 };
 /** data-act → Funktion(el, event). Jedes Modul trägt seine Aktionen hier ein. */

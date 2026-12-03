@@ -1,0 +1,94 @@
+/* ==========================================================================
+   GlukoLog · Arztbericht (Bildschirm und Druck)
+   ========================================================================== */
+
+.report { background: var(--surface); border-radius: var(--r-md); padding: 18px 16px; box-shadow: var(--shadow-sm); color: var(--text); }
+.rep-head { border-bottom: 2px solid var(--text); padding-bottom: 10px; margin-bottom: 6px; }
+.rep-head h1 { font-size: 1.5rem; margin: 2px 0 4px; }
+.rep-head p { margin: 2px 0; }
+.rep-kicker { font-size: .8125rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+.rep-sec { padding: 10px 0 8px; border-bottom: 1px solid var(--separator); break-inside: avoid; page-break-inside: avoid; }
+.rep-sec h2 { font-size: 1.125rem; margin: 4px 0 6px; }
+.rep-sec h3 { font-size: .9375rem; margin: 12px 0 4px; }
+.rep-sec p { margin: 4px 0; }
+.rep-small { font-size: .8125rem; color: var(--text-2); }
+.rep-block { display: block; }
+.rep-none { color: var(--text-2); font-style: italic; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: .875rem; margin: 6px 0; }
+.rep-table th, .rep-table td { text-align: left; padding: 4px 6px 4px 0; vertical-align: top; border-bottom: 1px solid var(--separator); overflow-wrap: anywhere; }
+.rep-table th { font-weight: 500; color: var(--text-2); }
+.rep-table td { font-variant-numeric: tabular-nums; }
+.rep-list td:last-child { text-align: right; }
+.rep-tir { margin: 8px 0; }
+.rep-chart { margin: 6px 0; max-width: 560px; }
+.rep-chart svg, .rep-tir svg { width: 100%; height: auto; display: block; }
+.rep-foot { padding-top: 10px; font-size: .8125rem; color: var(--text-2); }
+.rep-foot p { margin: 4px 0; }
+@media (max-width: 380px) {
+  .report { padding: 14px 12px; }
+  .rep-table { font-size: .8125rem; }
+}
+
+/* Statistik-Bereiche, Zusammenhänge */
+.stats-area { margin: 0 0 12px; }
+.corr-r { margin: 8px 0 4px; }
+.bar-chart, .dual-chart { width: 100%; height: auto; }
+.bar-chart .bar { fill: color-mix(in srgb, var(--accent) 55%, transparent); }
+.bar-chart .bar.reached { fill: var(--accent); }
+.bar-chart .goal-line { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.bar-chart .axis { stroke: var(--text-3); stroke-width: 1; }
+.bar-chart text, .dual-chart text { fill: var(--text-2); font-size: 11px; }
+.bar-chart .grid, .dual-chart .grid { stroke: var(--separator); stroke-width: 1; }
+.dual-chart .line { stroke-width: 2.2; stroke-linejoin: round; }
+.dual-chart .la { stroke: var(--accent); }
+.dual-chart .lb { stroke: #d95f00; stroke-dasharray: 6 4; }
+.dual-chart .pa { fill: var(--accent); }
+.dual-chart .pb { fill: #d95f00; }
+.dual-chart .ax-a { fill: var(--accent-text); }
+.dual-chart .ax-b { fill: #b04d00; }
+
+/* ---------- Druck: nur der Bericht, immer hell ---------- */
+@media print {
+  html:root:not(#x), html:root:not(#x)[data-theme] {
+  --bg: #f2f2f7;
+  --bg-grad-1: #e9eefb;
+  --bg-grad-2: #f6eef6;
+  --surface: #ffffff;
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+  --text: #1c1c1e;
+  --text-2: #4a4a50;          /* 8,3:1 auf Weiß */
+  --text-3: #6c6c72;          /* 5,0:1 auf Weiß */
+  --separator: rgba(60, 60, 67, .18);
+  --glass: rgba(255, 255, 255, .62);
+  --glass-strong: rgba(255, 255, 255, .82);
+  --glass-border: rgba(255, 255, 255, .75);
+  --glass-edge: rgba(0, 0, 0, .08);
+  --glass-shine: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 55%);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .08);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .06), 0 2px 10px rgba(0, 0, 0, .05);
+  --scrim: rgba(0, 0, 0, .28);
+  /* Einordnung (immer zusammen mit Symbol/Text) */
+  --low: #c4281c;
+  --low-bg: #fde8e6;
+  --in: #1b7f3b;
+  --in-bg: #e3f5e8;
+  --high: #a15c00;
+  --high-bg: #fff1d6;
+  --danger: #c4281c;
+  --ok: #1b7f3b;
+  --on-btn: #ffffff;
+    color-scheme: light;
+  }
+  @page { margin: 14mm 12mm; }
+  body { background: #fff !important; }
+  body::before, body::after { display: none !important; }
+  .topbar, .tabbar, .fab, #toasts, .no-print, .sheet, .sheet-backdrop, .banner { display: none !important; }
+  #view { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .report { box-shadow: none; border-radius: 0; padding: 0; background: #fff; }
+  .rep-chart { max-width: 15cm; }
+  .rep-sec { break-inside: avoid; }
+}
+
+/* Auswahlfelder mit Pfeil (Zusammenhänge) */
+select.input { padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }

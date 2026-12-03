@@ -112,7 +112,7 @@ for (const width of [320, 390, 440]) {
       const isDark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
       assert.equal(isDark, scheme === 'dark');
       for (const t of ['today', 'food', 'training', 'stats', 'more']) { await tab(page, t); await layoutChecks(page, t); }
-      for (const s of ['settings', 'data', 'body', 'health']) { await sub(page, s); await layoutChecks(page, s); }
+      for (const s of ['settings', 'data', 'body', 'health', 'report']) { await sub(page, s); await layoutChecks(page, s); }
       // Sheets
       await sub(page, 'settings');
       await page.click('[data-act="open-targets"] >> nth=0');
@@ -1191,6 +1191,106 @@ await check('Gesundheit: Medikamente planen und abhaken, Tageswerte, Blutdruck-S
   // Heute: Medikamente-Kachel
   await tab(page, 'today');
   assert.ok((await page.textContent('[data-key="today-card"]')).includes('1/2'));
+}, { width: 320, scheme: 'dark', clock: NOON });
+
+/* ---------- Statistik-Bereiche, Zusammenhänge, Arztbericht ---------- */
+async function seedMonth(page) {
+  await page.evaluate(async () => {
+    const { Storage } = window.__GLUKOLOG__;
+    const iso = (i) => { const d = new Date(2026, 11, 3 - i, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const ts = (i, h) => new Date(2026, 11, 3 - i, h, 0, 0).getTime();
+    const g = []; const daily = []; const vit = []; const bw = []; const log = [];
+    for (let i = 1; i < 30; i++) {
+      for (const h of [7, 12, 18]) g.push({ id: `g${i}-${h}`, ts: ts(i, h), mgdl: i === 5 && h === 7 ? 62 : 90 + ((i * 37 + h * 11) % 120), source: 'manual', context: '' });
+      daily.push({ date: iso(i), steps: 4000 + (i * 733) % 5000, sleepMin: 380 + (i * 17) % 90, restingHr: 60 + (i % 7), mood: 1 + (i % 5), energy: 1 + ((i + 2) % 5) });
+      vit.push({ id: `v${i}`, ts: ts(i, i % 2 ? 7 : 20), sys: 128 + (i % 10), dia: 80 + (i % 6), pulse: null });
+      if (i % 3 === 0) bw.push({ id: `b${i}`, date: iso(i), createdAt: ts(i, 7), kg: 150 + i * 0.2, ...(i % 6 === 0 ? { m: { waist_r: 140 + i * 0.1, neck: 46 } } : {}) });
+      log.push({ id: `n${i}`, date: iso(i), time: '12:30', name: i % 2 ? 'Vollkornbrot' : 'Nudeln', grams: 150, per100: { kcal: 250, carbs: 40 + (i % 9), sugar: 2, protein: 8, fat: 3, fiber: 5 } });
+    }
+    await Storage.putMany('glucose', g); await Storage.putMany('daily', daily); await Storage.putMany('vitals', vit);
+    await Storage.setMeta('bodyWeights', bw); await Storage.setMeta('nutriLog', log);
+    await Storage.setMeta('labValues', [{ id: 'l1', type: 'hba1c', date: '2026-11-20', value: 7.4 }]);
+    await Storage.setMeta('medications', [{ id: 'm1', name: 'Metformin', amount: 'laut Rezept', times: ['08:00', '20:00'], weekdays: [1, 2, 3, 4, 5, 6, 7], active: true, createdAt: ts(10, 8) }]);
+    await Storage.putMany('medlog', [{ id: 'ml1', ts: ts(1, 8), date: iso(1), medId: 'm1', slot: '08:00', name: 'Metformin', status: 'taken' }]);
+    await Storage.putMany('sessions', [{ id: 's1', date: iso(2), timestamp: ts(2, 18), duration: 3000, splitId: '', splitName: 'Ganzkörper', isRestDay: false, entries: [] }]);
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+}
+
+await check('Statistik: fünf Bereiche, Zusammenhänge mit zwei Reihen und Hinweis, Zeitraum (320 pt)', async (page) => {
+  await open(page);
+  await seedMonth(page);
+  await tab(page, 'stats');
+  const areas = await page.locator('[data-act="stats-area"]').allTextContents();
+  assert.deepEqual(areas.map((x) => x.trim()), ['Blutzucker', 'Training', 'Ernährung', 'Körper', 'Gesundheit']);
+  for (const a of ['glucose', 'training', 'nutrition', 'body', 'health']) {
+    await page.click(`[data-act="stats-area"][data-v="${a}"]`);
+    await page.waitForTimeout(150);
+    await layoutChecks(page, `Statistik ${a}`);
+    assert.ok((await page.textContent('[data-key="corr"]')).includes('Gemeinsamer Verlauf beweist keine Ursache.'));
+  }
+  let t = await page.textContent('#view');
+  assert.ok(t.includes('Ø Schlaf') && t.includes('Ø morgens') && t.includes('Einnahmen'));
+  assert.ok(t.includes('1 von 22'), 'Einnahmen erst ab dem Anlegen des Plans (23.11. bis heute, je 2)');
+  await page.click('[data-act="stats-area"][data-v="nutrition"]');
+  await page.waitForTimeout(150);
+  assert.ok((await page.textContent('#view')).includes('Größte KH-Quellen'));
+  await page.click('[data-act="stats-days"][data-days="14"]');
+  await page.waitForTimeout(150);
+  assert.ok((await page.textContent('[data-key="ns-carbs"]')).includes('13 Tage'));
+  // Zusammenhänge: Reihen wählen, Vortag
+  await page.selectOption('#corr-a', 'sleep');
+  await page.selectOption('#corr-b', 'glucoseMean');
+  await page.waitForTimeout(150);
+  await page.click('[data-act="corr-lag"][data-lag="1"]');
+  await page.waitForTimeout(150);
+  t = await page.textContent('[data-key="corr"]');
+  assert.ok(/r = [−-]?\d,\d\d/.test(t), `Kennzahl r: ${t}`);
+  assert.ok(t.includes('vom Vortag'));
+  assert.equal(await page.inputValue('#corr-a'), 'sleep');
+  assert.ok(await page.locator('[data-key="corr"] svg[role="img"]').count());
+  await layoutChecks(page, 'Zusammenhänge');
+}, { width: 320, clock: NOON });
+
+await check('Arztbericht: alle Abschnitte, 14/30/90 Tage, Fußzeile, Druckansicht nur der Bericht (dunkel → hell)', async (page) => {
+  await open(page);
+  await seedMonth(page);
+  await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await sub(page, 'report');
+  let t = await page.textContent('.report');
+  for (const h of ['Blutzucker', 'Tagesprofil', 'Unterzuckerungen', 'Labor-HbA1c', 'Gewicht und Taille', 'Blutdruck', 'Medikamente und Supplements', 'Schritte', 'Training je Woche', 'Kohlenhydrate je Tag']) assert.ok(t.includes(h), `Abschnitt ${h}`);
+  assert.ok(t.includes('04.11.2026 – 03.12.2026'), 'Vorgabe 30 Tage');
+  assert.ok(t.includes('Persönliches Tagebuch, kein Medizinprodukt.'));
+  assert.ok(t.includes('7,4 %'));
+  assert.ok(/erstellt am 03\.12\.2026/.test(t));
+  assert.ok(!/Dosis|empfehl|gefährlich|gesund/i.test(t));
+  await layoutChecks(page, 'Arztbericht');
+  await page.click('[data-act="report-days"][data-days="14"]');
+  await page.waitForTimeout(150);
+  assert.ok((await page.textContent('.report')).includes('20.11.2026 – 03.12.2026'));
+  await page.click('[data-act="report-days"][data-days="90"]');
+  await page.waitForTimeout(150);
+  assert.ok((await page.textContent('.report')).includes('05.09.2026 – 03.12.2026'));
+  await page.click('[data-act="report-print"]');
+  assert.equal(await page.evaluate(() => window.__printed), 1);
+  await page.emulateMedia({ media: 'print' });
+  const vis = await page.evaluate(() => ({
+    tabbar: getComputedStyle(document.querySelector('.tabbar')).display,
+    controls: getComputedStyle(document.querySelector('.no-print')).display,
+    bg: getComputedStyle(document.querySelector('.report')).backgroundColor,
+    text: getComputedStyle(document.querySelector('.report h1')).color
+  }));
+  assert.equal(vis.tabbar, 'none');
+  assert.equal(vis.controls, 'none');
+  assert.equal(vis.bg, 'rgb(255, 255, 255)');
+  assert.equal(vis.text, 'rgb(28, 28, 30)', 'Druck immer hell');
+  // auch aus der Statistik erreichbar
+  await page.emulateMedia({ media: 'screen' });
+  await tab(page, 'stats');
+  await page.click('[data-key="stats-report"] [data-act="go-sub"]');
+  await page.waitForTimeout(150);
+  assert.ok(await page.locator('.report').count());
 }, { width: 320, scheme: 'dark', clock: NOON });
 
 await check('Offline-Start über den Service Worker', async (page, ctx) => {

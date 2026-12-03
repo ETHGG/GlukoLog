@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.5.0';
-export const APP_BUILD = '0.5.0';
+export const APP_VERSION = '0.6.0';
+export const APP_BUILD = '0.6.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -123,6 +123,17 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.6.0',
+    date: '2026-12-03',
+    items: [
+      'Statistik in fünf Bereichen: Blutzucker, Training, Ernährung, Körper und Gesundheit – mit Zeitraum 14, 30 oder 90 Tage.',
+      'Ernährung: Kohlenhydrate je Tag als Säulen (mit deinem Ziel), Durchschnitte je erfasstem Tag, größte KH-Quellen, Blutzucker rund um Mahlzeiten.',
+      'Körper: Gewichtsverlauf mit Trend, Umfänge mit Veränderung im Zeitraum. Gesundheit: Schlaf, Ruhepuls, Schritte, Blutdruck, Einnahmen, Stimmung und Wasser.',
+      'Zusammenhänge: zwei Reihen frei wählbar (z. B. Schlaf und Blutzucker), wahlweise vom Vortag, mit Kennzahl r – gemeinsamer Verlauf beweist keine Ursache.',
+      'Neu: Arztbericht (Mehr › Arztbericht oder aus der Statistik) – eine druckbare Seite für 14, 30 oder 90 Tage, auch als PDF, komplett offline.'
+    ]
+  },
   {
     v: '0.5.0',
     date: '2026-12-03',

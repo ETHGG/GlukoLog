@@ -2,6 +2,22 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.6.0 – 03.12.2026 · Etappe 6: Statistik & Arztbericht
+- Statistik-Bereiche Blutzucker · Training · Ernährung · Körper · Gesundheit (nur eingeschaltete Module),
+  Zeitraum 14/30/90 Tage für Ernährung, Körper, Gesundheit.
+- Ernährung: KH je Tag (Säulen, eigenes Ziel gestrichelt), Ø KH/kcal/Eiweiß/Fett/Ballaststoffe je erfasstem Tag,
+  größte KH-Quellen, Blutzucker rund um Mahlzeiten.
+- Körper: Gewicht mit geglättetem Trend, Veränderung im Zeitraum, BMI und Taille ÷ Größe, Umfänge mit Delta.
+- Gesundheit: Schlaf (Säulen) und Ruhepuls, Schritte mit eigenem Tagesziel, Blutdruck systolisch/diastolisch
+  (zwei Skalen, Linienart + Punktform), Einnahmen (erst ab Anlegen des Plans), Stimmung, Energie, Wasser.
+- Zusammenhänge: zwei wählbare Tagesreihen (14 Reihen je nach Modul), Versatz „vom Vortag“, Pearson-r ab
+  7 gemeinsamen Tagen mit neutralen Worten, Hinweis „Gemeinsamer Verlauf beweist keine Ursache.“
+- Arztbericht: eine druckbare Seite (window.print, „Als PDF sichern“), Vorgabe aus den Einstellungen, 14/30/90 Tage;
+  Kopf, Blutzucker-Kennzahlen, Zeit im Zielbereich als Balken, Tagesprofil, Unterzuckerungen, Labor-HbA1c,
+  Gewicht und Taille, Blutdruck, Medikamente und Einnahme, Schritte, Training je Woche, KH je Tag; Fußzeile mit
+  Zeitraum, Datum und „kein Medizinprodukt“. Druck immer hell, nur der Bericht.
+- Neue Diagramme barSvg und dualSvg; tests/stats.test.mjs (6), zwei neue Browser-Tests bei 320 pt.
+
 ## 0.5.0 – 03.12.2026 · Etappe 5: Körper & Gesundheit
 - Mehr › Körper & Gewicht: Check-ins (Meta „bodyWeights“, IRONLOG-Format) mit Gewicht 30–350 kg und Umfängen
   bis 250 cm (Hals; Brust, Schultern, Taille, Hüfte, Arme, Beine entspannt/angespannt, Gliedmaßen optional L/R).

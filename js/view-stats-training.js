@@ -164,7 +164,7 @@ Actions['ts-open'] = (el) => {
   window.scrollTo(0, 0);
   render();
 };
-Actions['stats-area'] = (el) => { S.statsArea = el.dataset.v === 'training' ? 'training' : 'glucose'; render(); };
+Actions['stats-area'] = (el) => { S.statsArea = ['glucose', 'training', 'nutrition', 'body', 'health'].includes(el.dataset.v) ? el.dataset.v : 'glucose'; window.scrollTo(0, 0); render(); };
 
 /* ---------- Erklärungen ---------- */
 Object.assign(INFO, {
