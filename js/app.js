@@ -9,12 +9,18 @@ import {
   CHANGELOG, STORE_LABELS, RECORD_STORES, LIMITS, DAY_MS
 } from './constants.js';
 import {
-  $, html, raw, icon, patch, cls, todayIso, fmtDate, fmtNum, fmtInt, parseNum, parseIntDe, numToInput, plural, haptic
+  $, html, raw, icon, patch, cls, todayIso, fmtDate, fmtNum, fmtInt, parseNum, parseIntDe, numToInput, plural, haptic,
+  addDays, isoTimeToTs, tsToIso, fmtTime, parseTime, dayStartTs, isValidIso, uid, pad2
 } from './utils.js';
 import { Storage } from './storage.js';
 import { normSettings, currentAge, moduleOn } from './settings.js';
 import { buildBackup, parseBackup, mergeData, countData } from './backup.js';
-import { fmtGlucose, glucoseToInput, fromUnit, unitLabel } from './glucose.js';
+import {
+  fmtGlucose, glucoseToInput, fromUnit, unitLabel, classify, plausibility, CONTEXTS, contextName, glucoseStats, hypoEvents,
+  dailyProfile, trendArrow, readingsOn, latestReading, demoReadings
+} from './glucose.js';
+import { parseGlucoseCsv, dedupeAgainst } from './csv.js';
+import { dayCurveSvg, dayCurveSummary, tirBarSvg, profileSvg } from './charts.js';
 import {
   openSheet, closeSheet, closeAllSheets, refreshSheet, topSheet, confirmDialog, toast,
   makeFile, canShareFile, shareFile, downloadBlob, readFileText, infoButton, switchHtml
@@ -32,7 +38,19 @@ const S = {
   counts: {},
   updateReady: false,
   swReg: null,
-  importPreview: null     // Ergebnis von parseBackup, solange das Lade-Sheet offen ist
+  importPreview: null,    // Ergebnis von parseBackup, solange das Lade-Sheet offen ist
+  day: todayIso(),        // angezeigter Tag auf „Heute“
+  kpiDays: 14,            // Zeitraum der Kennzahlen
+  showAllValues: false,
+  glucose: [],            // alle Blutzuckerwerte, nach Zeit sortiert
+  vitals: [],
+  medlog: [],
+  daily: new Map(),
+  sessions: [],
+  nutriLog: [],
+  labValues: [],
+  hasDemo: false,
+  csv: null               // Zustand des CSV-Imports
 };
 const Actions = {};
 
@@ -53,8 +71,20 @@ async function loadAll() {
   S.seenChangelog = meta.seenChangelog || null;
   S.snapshot = meta.preUpdateSnapshot ? snapshotInfo(meta.preUpdateSnapshot) : null;
   if (!meta.settings) await Storage.setMeta('settings', S.settings);
+  S.nutriLog = Array.isArray(meta.nutriLog) ? meta.nutriLog : [];
+  S.labValues = Array.isArray(meta.labValues) ? meta.labValues : [];
+  await loadRecords();
   await refreshCounts(meta);
   return meta;
+}
+
+async function loadRecords() {
+  S.glucose = (await Storage.getAll('glucose')).sort((a, b) => a.ts - b.ts);
+  S.hasDemo = S.glucose.some((r) => r.demo);
+  S.vitals = (await Storage.getAll('vitals')).sort((a, b) => a.ts - b.ts);
+  S.medlog = (await Storage.getAll('medlog')).sort((a, b) => a.ts - b.ts);
+  S.daily = new Map((await Storage.getAll('daily')).map((d) => [d.date, d]));
+  S.sessions = await Storage.getAll('sessions');
 }
 
 async function refreshCounts(meta = null) {
@@ -117,9 +147,11 @@ function render() {
   else if (S.tab === 'today') out = viewToday();
   else if (S.tab === 'food') out = viewPlaceholder('food');
   else if (S.tab === 'training') out = viewPlaceholder('training');
-  else if (S.tab === 'stats') out = viewPlaceholder('stats');
+  else if (S.tab === 'stats') out = viewStats();
   else out = viewMore();
   patch(view, out);
+  const fab = $('#fab');
+  if (fab) fab.hidden = !(S.tab === 'today' || S.tab === 'stats');
 }
 
 /* ---------- Gemeinsame Teile ---------- */
@@ -137,25 +169,115 @@ function backupReminder() {
   return html`<div class="banner warn" data-key="backup-reminder">${icon('database')}<div class="banner-body"><p class="banner-title">${S.lastBackupAt ? `Letztes Backup vor ${fmtInt(age / DAY_MS)} Tagen` : 'Noch kein Backup'}</p><p>Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig.</p><div style="margin-top:10px"><button type="button" class="btn primary" data-act="backup-export"><span>Backup sichern</span></button></div></div></div>`;
 }
 
-const stageNote = (text) => html`<p class="stage-note">${icon('clock')}<span>${text}</span></p>`;
 
 /* ---------- Heute ---------- */
+const dayLabel = (iso) => (iso === todayIso() ? 'Heute' : iso === addDays(todayIso(), -1) ? 'Gestern' : fmtDate(iso, 'day'));
+
+function hypoBanner(reading) {
+  const st = S.settings;
+  if (!reading || reading.mgdl >= st.hypoLimit) return '';
+  return html`<section class="banner calm" data-key="hypo-banner" role="alert">${icon('alert')}<div class="banner-body">
+    <p class="banner-title">Wert unter deiner Unterzucker-Grenze (${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)})</p>
+    <p>${fmtGlucose(reading.mgdl, st.glucoseUnit, true)} um ${fmtTime(reading.ts)} Uhr.</p>
+    ${st.hypoPlan ? html`<p class="hypo-plan"><strong>Dein Vorgehen:</strong> ${st.hypoPlan}</p>` : html`<p>${HYPO_PLAN_HINT} <button type="button" class="link" data-act="open-hypo-plan">Jetzt eintragen</button></p>`}
+  </div></section>`;
+}
+
+function zoneBadge(mgdl) {
+  const c = classify(mgdl, S.settings);
+  return html`<span class="zone zone-${c.zone}"><span aria-hidden="true">${c.symbol}</span> ${c.label}</span>`;
+}
+
+function dayMarkers(iso) {
+  const out = [];
+  if (moduleOn(S.settings, 'nutrition')) {
+    const byTime = new Map();
+    for (const e of S.nutriLog.filter((x) => x.date === iso)) {
+      const k = e.time || '12:00';
+      byTime.set(k, (byTime.get(k) || 0) + entryCarbs(e));
+    }
+    for (const [time, carbs] of byTime) out.push({ ts: isoTimeToTs(iso, time), kind: 'meal', label: `Mahlzeit ${fmtInt(carbs)} g KH`, short: `${fmtInt(carbs)} g` });
+  }
+  if (moduleOn(S.settings, 'training')) {
+    for (const s of S.sessions.filter((x) => x.date === iso && !x.isRestDay)) out.push({ ts: s.timestamp || isoTimeToTs(iso, '18:00'), kind: 'training', label: 'Training' });
+  }
+  if (moduleOn(S.settings, 'meds')) {
+    for (const m of S.medlog.filter((x) => tsToIso(x.ts) === iso)) out.push({ ts: m.ts, kind: 'med', label: 'Medikament' });
+  }
+  return out.sort((a, b) => a.ts - b.ts);
+}
+const entryCarbs = (e) => ((Number(e.grams) || 0) / 100) * (Number(e.per100 && e.per100.carbs) || 0);
+const entryKcal = (e) => ((Number(e.grams) || 0) / 100) * (Number(e.per100 && e.per100.kcal) || 0);
+
 function viewToday() {
   const st = S.settings;
   const unit = st.glucoseUnit;
+  const iso = S.day;
+  const isToday = iso === todayIso();
+  const dayReadings = readingsOn(S.glucose, iso).sort((a, b) => a.ts - b.ts);
+  const latest = isToday ? latestReading(S.glucose.filter((r) => r.ts <= Date.now())) : dayReadings[dayReadings.length - 1] || null;
+  const latestToday = latest && tsToIso(latest.ts) === iso ? latest : null;
+  const trend = latestToday && latestToday.source === 'sensor' ? trendArrow(S.glucose.filter((r) => r.ts <= latestToday.ts && r.ts > latestToday.ts - 3600000)) : null;
+  const markers = dayMarkers(iso);
+  const dayStats = glucoseStats(dayReadings, dayStartTs(iso), dayStartTs(addDays(iso, 1)) - 1, st);
+  const hypos = hypoEvents(dayReadings, st.hypoLimit);
+  const daily = S.daily.get(iso) || {};
+  const food = S.nutriLog.filter((e) => e.date === iso);
+  const vit = S.vitals.filter((v) => tsToIso(v.ts) === iso).sort((a, b) => a.ts - b.ts);
   return html`
-    ${pageHead('Heute', fmtDate(todayIso(), 'long'))}
+    <div class="today-head" data-key="today-head">
+      <div class="grow"><h1 class="page-title">${dayLabel(iso)}</h1><p class="page-sub" style="margin:0">${fmtDate(iso, 'long')}</p></div>
+      <div class="day-nav">
+        <button type="button" class="icon-btn" data-act="day-prev" aria-label="Vortag">${icon('back')}</button>
+        ${isToday ? '' : html`<button type="button" class="icon-btn" data-act="day-today" aria-label="Zu heute">Heute</button>`}
+        <button type="button" class="icon-btn" data-act="day-next" aria-label="Nächster Tag" ${isToday ? raw('disabled') : ''}>${icon('chev')}</button>
+      </div>
+    </div>
     ${updateBanner()}
+    ${S.hasDemo ? html`<div class="banner info" data-key="demo-banner">${icon('sparkle')}<div class="banner-body"><p class="banner-title">Beispieldaten sind an</p><p>Ausschalten unter Mehr › Einstellungen.</p></div></div>` : ''}
+    ${moduleOn(st, 'glucose') ? hypoBanner(latestToday) : ''}
     ${backupReminder()}
     ${moduleOn(st, 'glucose') ? html`
       <section class="card" data-key="today-glucose" aria-labelledby="h-glucose">
-        <h2 class="card-title" id="h-glucose">${icon('drop')}<span class="grow">Blutzucker</span></h2>
-        <div class="empty" style="padding:12px 8px">
-          <p>Noch kein Wert eingetragen.</p>
-          ${stageNote('Eintragen, Tageskurve und Kennzahlen kommen mit Etappe 2.')}
-        </div>
+        <h2 class="card-title" id="h-glucose">${icon('drop')}<span class="grow">Blutzucker</span><button type="button" class="link" data-act="glucose-new">Eintragen</button></h2>
+        ${latestToday ? html`
+          <button type="button" class="hero" data-act="glucose-edit" data-id="${latestToday.id}" aria-label="Letzter Wert ${fmtGlucose(latestToday.mgdl, unit, true)} um ${fmtTime(latestToday.ts)} Uhr, ${classify(latestToday.mgdl, st).label}${trend ? `, ${trend.label}` : ''}. Bearbeiten">
+            <span class="hero-value">${fmtGlucose(latestToday.mgdl, unit)}</span>
+            <span class="hero-unit">${unitLabel(unit)}${trend ? html` <span class="trend" title="${trend.label}">${trend.arrow}</span>` : ''}</span>
+            <span class="hero-meta">${zoneBadge(latestToday.mgdl)} <span class="muted">um ${fmtTime(latestToday.ts)} Uhr${latestToday.context ? ` · ${contextName(latestToday.context)}` : ''}</span></span>
+          </button>
+          ${trend ? html`<p class="hint" style="margin:4px 0 0">Trendpfeil aus den Sensorwerten ${infoBtn('trend')}</p>` : ''}` : html`<div class="empty" style="padding:8px 8px 12px"><p>${isToday ? 'Heute noch kein Wert.' : 'An diesem Tag kein Wert.'}</p><button type="button" class="btn primary" data-act="glucose-new">${icon('plus')}<span>Blutzucker eintragen</span></button></div>`}
+        <figure class="chart-wrap" style="margin:8px 0 0">
+          ${raw(dayCurveSvg({ readings: dayReadings, dayIso: iso, settings: st, markers }))}
+          <figcaption class="sr-only">${dayCurveSummary({ readings: dayReadings, settings: st, markers })}</figcaption>
+        </figure>
+        <p class="legend small muted"><span><span class="lg lg-in" aria-hidden="true">●</span> im Ziel</span> <span><span class="lg lg-low" aria-hidden="true">▼</span> unter</span> <span><span class="lg lg-high" aria-hidden="true">▲</span> über</span></p>
         <p class="source-tag">Zielbereich ${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit, true)} · ${SOURCE_LABEL[st.targetSource]}</p>
+        ${dayReadings.length ? html`<div class="value-list">${dayReadings.slice().reverse().map((r) => html`<button type="button" class="row" data-key="g-${r.id}" data-act="glucose-edit" data-id="${r.id}">
+            <span class="row-main"><span class="row-title"><span class="num">${fmtTime(r.ts)}</span> · ${fmtGlucose(r.mgdl, unit, true)}</span><span class="row-sub">${classify(r.mgdl, st).label}${r.context ? ` · ${contextName(r.context)}` : ''}${r.source === 'sensor' ? ' · Sensor' : ''}${r.note ? ` · ${r.note}` : ''}</span></span>
+            <span class="zone-dot zone-${classify(r.mgdl, st).zone}" aria-hidden="true">${classify(r.mgdl, st).symbol}</span>
+          </button>`).slice(0, S.showAllValues ? 500 : 6)}</div>
+          ${dayReadings.length > 6 && !S.showAllValues ? html`<button type="button" class="link" data-act="show-all-values">Alle ${dayReadings.length} Werte zeigen</button>` : ''}` : ''}
       </section>` : ''}
+
+    <section class="card" data-key="today-card" aria-labelledby="h-day">
+      <h2 class="card-title" id="h-day">${icon('today')}<span class="grow">Tageskarte</span></h2>
+      <div class="kv">
+        ${moduleOn(st, 'glucose') ? html`
+          <div class="kv-item"><div class="kv-label">${dayStats.basis === 'sensor' ? 'Zeit im Zielbereich' : 'Im Zielbereich'} ${infoBtn('tir')}</div><div class="kv-value">${dayStats.n ? `${fmtNum(dayStats.tir, 0)} %` : '–'}</div><div class="kv-sub">${dayStats.n ? (dayStats.basis === 'sensor' ? 'der Sensorzeit' : `von ${dayStats.n} ${dayStats.n === 1 ? 'Messung' : 'Messungen'}`) : 'keine Werte'}</div></div>
+          <div class="kv-item"><div class="kv-label">Mittelwert ${infoBtn('mean')}</div><div class="kv-value">${dayStats.n ? fmtGlucose(dayStats.mean, unit) : '–'}</div><div class="kv-sub">${unitLabel(unit)}</div></div>
+          <div class="kv-item"><div class="kv-label">Unterzuckerungen</div><div class="kv-value">${fmtInt(hypos.length)}</div><div class="kv-sub">unter ${fmtGlucose(st.hypoLimit, unit, true)}</div></div>` : ''}
+        ${moduleOn(st, 'nutrition') ? html`<div class="kv-item"><div class="kv-label">Kohlenhydrate</div><div class="kv-value">${food.length ? `${fmtInt(food.reduce((a, e) => a + entryCarbs(e), 0))} g` : '–'}</div><div class="kv-sub">${food.length ? `${fmtInt(food.reduce((a, e) => a + entryKcal(e), 0))} kcal` : 'noch nichts eingetragen'}</div></div>` : ''}
+        ${moduleOn(st, 'water') ? html`<div class="kv-item"><div class="kv-label">Wasser</div><div class="kv-value">${fmtInt(daily.waterMl || 0)} ml</div><div class="kv-sub">${st.waterGoalMl ? `Ziel ${fmtInt(st.waterGoalMl)} ml` : ''}</div>
+          <div class="mini-btns"><button type="button" class="chip" data-act="water-add" data-ml="250">+250</button><button type="button" class="chip" data-act="water-add" data-ml="500">+500</button></div></div>` : ''}
+        ${moduleOn(st, 'activity') ? html`<div class="kv-item"><div class="kv-label">Schritte</div><div class="kv-value">${daily.steps ? fmtInt(daily.steps) : '–'}</div><div class="kv-sub">${st.stepsGoal ? `Ziel ${fmtInt(st.stepsGoal)}` : ''}</div></div>` : ''}
+        ${moduleOn(st, 'bp') ? html`<div class="kv-item"><div class="kv-label">Blutdruck</div><div class="kv-value">${vit.length ? `${vit[vit.length - 1].sys}/${vit[vit.length - 1].dia}` : '–'}</div><div class="kv-sub">${vit.length ? `${fmtTime(vit[vit.length - 1].ts)} Uhr${vit.length > 1 ? ` · ${vit.length} Messungen` : ''}` : 'mmHg'}</div></div>` : ''}
+        ${moduleOn(st, 'mood') ? html`<div class="kv-item"><div class="kv-label">Stimmung · Energie</div><div class="kv-value">${daily.mood ? `${daily.mood}/5` : '–'} · ${daily.energy ? `${daily.energy}/5` : '–'}</div><div class="kv-sub">1 = sehr schlecht, 5 = sehr gut</div></div>` : ''}
+        ${moduleOn(st, 'meds') ? html`<div class="kv-item"><div class="kv-label">Medikamente</div><div class="kv-value">–</div><div class="kv-sub">Plan kommt mit Etappe 5</div></div>` : ''}
+      </div>
+    </section>
+
+    ${moduleOn(st, 'glucose') ? glucoseKpiCard('today') : ''}
     <section class="card" data-key="today-profile" aria-labelledby="h-profile">
       <h2 class="card-title" id="h-profile">${icon('person')}<span class="grow">Dein Steckbrief</span><button type="button" class="link" data-act="open-profile">Ändern</button></h2>
       <div class="kv">
@@ -166,6 +288,91 @@ function viewToday() {
       </div>
     </section>
     <p class="disclaimer">${NOT_MEDICAL}</p>`;
+}
+
+/* ---------- Kennzahlen (Heute und Statistik) ---------- */
+const PERIODS = [1, 7, 14, 30, 90];
+function periodRange(days) {
+  const now = Date.now();
+  if (days === 1) return [dayStartTs(todayIso()), now];
+  return [now - days * DAY_MS, now];
+}
+
+function glucoseKpiCard(where) {
+  const st = S.settings;
+  const unit = st.glucoseUnit;
+  const days = S.kpiDays;
+  const [from, to] = periodRange(days);
+  const s = glucoseStats(S.glucose, from, to, st);
+  const lab = latestLab('hba1c');
+  const pct = (v) => (v === null ? '–' : `${fmtNum(v, v > 0 && v < 1 ? 1 : 0)} %`);
+  return html`
+    <section class="card" data-key="kpi-${where}" aria-labelledby="h-kpi-${where}">
+      <h2 class="card-title" id="h-kpi-${where}">${icon('chart')}<span class="grow">Kennzahlen</span></h2>
+      <div class="seg seg-tight" role="group" aria-label="Zeitraum">${PERIODS.map((d) => html`<button type="button" data-act="kpi-days" data-days="${d}" aria-pressed="${String(days === d)}">${d === 1 ? 'Heute' : `${d} T`}</button>`)}</div>
+      ${!s.n ? html`<p class="muted">Keine Blutzuckerwerte in diesem Zeitraum.</p>` : html`
+        <p class="hint">${s.basis === 'sensor' ? `Grundlage: ${fmtInt(s.n)} Sensorwerte${s.coverage !== null ? ` · Abdeckung ${fmtNum(s.coverage * 100, 0)} %` : ''}` : `Grundlage: ${fmtInt(s.n)} ${s.n === 1 ? 'Einzelmessung' : 'Einzelmessungen'} – Anteile beziehen sich auf die Messungen, nicht auf die Zeit.`}</p>
+        <div class="tir-wrap">${raw(tirBarSvg(s))}</div>
+        <p class="sr-only">Im Zielbereich ${pct(s.tir)}, darunter ${pct(s.tbr)}, darüber ${pct(s.tar)}.</p>
+        <table class="kpi-table">
+          <tr><th scope="row">Im Zielbereich (${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit)}) ${infoBtn('tir')}</th><td><span class="lg lg-in" aria-hidden="true">●</span> ${pct(s.tir)}</td></tr>
+          <tr><th scope="row">Unter Zielbereich ${infoBtn('tbr')}</th><td><span class="lg lg-low" aria-hidden="true">▼</span> ${pct(s.tbr)}</td></tr>
+          <tr><th scope="row">davon unter ${fmtGlucose(54, unit)}</th><td>${pct(s.tbr54)}</td></tr>
+          <tr><th scope="row">Über Zielbereich ${infoBtn('tir')}</th><td><span class="lg lg-high" aria-hidden="true">▲</span> ${pct(s.tar)}</td></tr>
+          <tr><th scope="row">davon über ${fmtGlucose(250, unit)}</th><td>${pct(s.tar250)}</td></tr>
+          <tr><th scope="row">Mittelwert ${infoBtn('mean')}</th><td>${fmtGlucose(s.mean, unit, true)}</td></tr>
+          <tr><th scope="row">Standardabweichung</th><td>${s.sd === null ? '–' : fmtGlucose(s.sd, unit, true)}</td></tr>
+          <tr><th scope="row">Variationskoeffizient ${infoBtn('cv')}</th><td>${s.cv === null ? '–' : `${fmtNum(s.cv, 1)} %`}</td></tr>
+          <tr><th scope="row">Geschätzter HbA1c (GMI) ${infoBtn('gmi')}</th><td>${s.gmi === null ? html`<span class="muted small">${s.gmiReason}</span>` : `${fmtNum(s.gmi, 1)} %`}</td></tr>
+          <tr><th scope="row">Labor-HbA1c ${infoBtn('hba1c')}</th><td>${lab ? html`${fmtNum(lab.value, 1)} % <span class="muted small">(${fmtDate(lab.date, 'numeric')})</span>` : html`<span class="muted small">noch keiner</span>`}</td></tr>
+        </table>`}
+      <div class="btn-row" style="margin-top:12px">
+        <button type="button" class="btn" data-act="lab-new"><span>Laborwert eintragen</span></button>
+        ${where === 'stats' ? html`<button type="button" class="btn" data-act="csv-import">${icon('upload')}<span>Sensor-CSV</span></button>` : ''}
+      </div>
+      ${st.hba1cTarget !== null ? html`<p class="hint">Dein HbA1c-Ziel: ${fmtNum(st.hba1cTarget, 1)} % (${SOURCE_LABEL[st.hba1cTargetSource]}).</p>` : ''}
+    </section>`;
+}
+
+const latestLab = (type) => S.labValues.filter((l) => l.type === type).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+
+/* ---------- Statistik › Blutzucker ---------- */
+function viewStats() {
+  const st = S.settings;
+  if (!moduleOn(st, 'glucose')) return viewPlaceholder('stats');
+  const days = S.kpiDays;
+  const [from, to] = periodRange(days);
+  const inRange = S.glucose.filter((r) => r.ts >= from && r.ts <= to);
+  const s = glucoseStats(S.glucose, from, to, st);
+  const prof = dailyProfile(s.basis === 'sensor' ? inRange.filter((r) => r.source === 'sensor') : inRange);
+  const hypos = hypoEvents(inRange, st.hypoLimit);
+  return html`
+    ${pageHead('Statistik', 'Blutzucker · weitere Bereiche folgen mit Etappe 6')}
+    ${glucoseKpiCard('stats')}
+    <section class="card" data-key="profile-card" aria-labelledby="h-prof">
+      <h2 class="card-title" id="h-prof">${icon('clock')}<span class="grow">Tagesprofil</span>${infoBtn('profile')}</h2>
+      ${prof.length ? html`<figure class="chart-wrap">${raw(profileSvg(prof, st))}<figcaption class="sr-only">Tagesprofil über ${days} Tage: ${prof.map((p) => `${pad2(Math.floor(p.fromMin / 60))} Uhr Median ${fmtGlucose(p.p50, st.glucoseUnit)}`).join(', ')}.</figcaption></figure>
+        <p class="legend small muted"><span>Linie: Median</span> <span>dunkel: 25–75 %</span> <span>hell: 5–95 %</span></p>` : html`<p class="muted">Noch keine Werte im Zeitraum.</p>`}
+    </section>
+    <section class="card" data-key="hypo-card" aria-labelledby="h-hypo">
+      <h2 class="card-title" id="h-hypo">${icon('alert')}<span class="grow">Unterzuckerungen</span></h2>
+      ${hypos.length ? html`<div class="value-list">${hypos.slice().reverse().slice(0, 20).map((e) => html`<div class="row" data-key="h-${e.start}"><span class="row-main"><span class="row-title">${fmtDate(tsToIso(e.start), 'day')} · ${fmtTime(e.start)} Uhr</span><span class="row-sub">tiefster Wert ${fmtGlucose(e.min, st.glucoseUnit, true)}${e.n > 1 ? ` · ${e.n} Werte bis ${fmtTime(e.end)}` : ''}</span><span class="row-sub">${hypoContext(e.start)}</span></span></div>`)}</div>`
+        : html`<p class="muted">Keine Werte unter ${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)} im Zeitraum.</p>`}
+    </section>
+    <p class="disclaimer">${NOT_MEDICAL}</p>`;
+}
+
+/** Was war vor einer Unterzuckerung (4 h davor)? Nur beschreibend. */
+function hypoContext(ts) {
+  const from = ts - 4 * 3600000;
+  const parts = [];
+  const meals = S.nutriLog.filter((e) => { const t = isoTimeToTs(e.date, e.time || '12:00'); return t >= from && t <= ts; });
+  if (meals.length) parts.push(`davor gegessen: ${fmtInt(meals.reduce((a, e) => a + entryCarbs(e), 0))} g KH`);
+  const sess = S.sessions.filter((x) => !x.isRestDay && x.timestamp >= from && x.timestamp <= ts);
+  if (sess.length) parts.push('Training davor');
+  const meds = S.medlog.filter((m) => m.ts >= from && m.ts <= ts);
+  if (meds.length) parts.push(`${meds.length} Medikamenten-Einnahme${meds.length > 1 ? 'n' : ''} davor`);
+  return parts.length ? parts.join(' · ') : 'In den 4 Stunden davor nichts eingetragen.';
 }
 
 const PLACEHOLDERS = {
@@ -180,6 +387,318 @@ function viewPlaceholder(tab) {
     <section class="card"><div class="empty">${icon(p.icon)}<h3>Noch im Bau</h3><p>${p.text}</p></div></section>
     <p class="disclaimer">${NOT_MEDICAL}</p>`;
 }
+
+/* ---------- Heute: Navigation ---------- */
+Actions['day-prev'] = () => { S.day = addDays(S.day, -1); S.showAllValues = false; render(); };
+Actions['day-next'] = () => { if (S.day < todayIso()) { S.day = addDays(S.day, 1); S.showAllValues = false; render(); } };
+Actions['day-today'] = () => { S.day = todayIso(); render(); };
+Actions['show-all-values'] = () => { S.showAllValues = true; render(); };
+Actions['kpi-days'] = (el) => { S.kpiDays = Number(el.dataset.days); render(); };
+
+/* ---------- Schnellerfassung „+“ (höchstens drei Tipps) ---------- */
+Actions.quick = () => {
+  const st = S.settings;
+  const tiles = [
+    { mod: 'glucose', act: 'glucose-new', iconName: 'drop', label: 'Blutzucker', color: '#ff3b30' },
+    { mod: 'nutrition', act: 'food-quick', iconName: 'food', label: 'Essen', color: '#34c759', later: 'Etappe 3' },
+    { mod: 'meds', act: 'med-quick', iconName: 'pill', label: 'Medikament', color: '#ff2d55', later: 'Etappe 5' },
+    { mod: 'bp', act: 'bp-new', iconName: 'heart', label: 'Blutdruck', color: '#af52de' },
+    { mod: 'mood', act: 'mood-new', iconName: 'smile', label: 'Stimmung', color: '#ff9500' }
+  ].filter((t) => moduleOn(st, t.mod));
+  openSheet({
+    id: 'quick',
+    title: 'Schnell eintragen',
+    body: () => html`
+      <div class="quick-grid">${tiles.map((t) => html`<button type="button" class="quick-tile" data-act="${t.later ? 'later' : t.act}" data-later="${t.later || ''}">
+        <span class="row-icon" style="background:${raw(t.color)}">${icon(t.iconName)}</span><span>${t.label}</span>${t.later ? html`<span class="small muted">${t.later}</span>` : ''}</button>`)}</div>
+      ${moduleOn(st, 'water') ? html`<div class="field" style="margin-top:14px"><span class="field-label">Wasser (heute ${fmtInt((S.daily.get(todayIso()) || {}).waterMl || 0)} ml)</span>
+        <div class="btn-row"><button type="button" class="btn" data-act="water-add" data-ml="250" data-close="1">${icon('water')}<span>+250 ml</span></button><button type="button" class="btn" data-act="water-add" data-ml="500" data-close="1">${icon('water')}<span>+500 ml</span></button></div></div>` : ''}`
+  });
+};
+Actions.later = (el) => toast(`Kommt mit ${el.dataset.later}.`);
+
+/* ---------- Blutzucker eintragen / bearbeiten ---------- */
+const nowTime = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+function openGlucoseSheet(rec = null) {
+  const st = S.settings;
+  const unit = st.glucoseUnit;
+  const iso = rec ? tsToIso(rec.ts) : S.day;
+  const time = rec ? fmtTime(rec.ts) : (S.day === todayIso() ? nowTime() : '12:00');
+  Form.values = { context: rec ? rec.context || '' : guessContext() };
+  openSheet({
+    id: 'glucose',
+    title: rec ? 'Blutzucker bearbeiten' : 'Blutzucker eintragen',
+    body: () => html`
+      <div class="field"><label for="g-val">Wert</label><div class="input-unit big"><input class="input" id="g-val" name="value" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${rec ? glucoseToInput(rec.mgdl, unit) : ''}" ${rec ? '' : raw('autofocus')}><span class="unit">${unitLabel(unit)}</span></div></div>
+      <div class="field-row">
+        <div class="field"><label for="g-date">Datum</label><input class="input" id="g-date" name="date" type="date" value="${iso}" max="${todayIso()}"></div>
+        <div class="field"><label for="g-time">Uhrzeit</label><input class="input" id="g-time" name="time" type="time" value="${time}"></div>
+      </div>
+      <div class="field"><span class="field-label">Situation</span>${chipGroup('context', Form.values.context, CONTEXTS.map((c) => ({ value: c.id, label: c.name })))}</div>
+      <div class="field"><label for="g-note">Notiz (optional)</label><input class="input" id="g-note" name="note" maxlength="200" value="${rec ? rec.note || '' : ''}"></div>
+      ${rec && rec.source === 'sensor' ? html`<p class="hint">Sensorwert aus einem Import.</p>` : ''}
+      <p class="error-text" data-error hidden></p>`,
+    foot: () => html`${rec ? html`<button type="button" class="btn" data-act="glucose-delete" data-id="${rec.id}" aria-label="Wert löschen">${icon('trash')}<span>Löschen</span></button>` : html`<button type="button" class="btn" data-act="sheet-close"><span>Abbrechen</span></button>`}
+      <button type="button" class="btn primary" data-act="glucose-save" data-id="${rec ? rec.id : ''}"><span>Sichern</span></button>`
+  });
+}
+/** Vorschlag für die Situation nach Uhrzeit (änderbar). */
+function guessContext() {
+  const h = new Date().getHours();
+  if (h >= 0 && h < 5) return 'night';
+  return '';
+}
+Actions['glucose-new'] = () => { closeSheetIf('quick'); openGlucoseSheet(null); };
+Actions['glucose-edit'] = (el) => { const r = S.glucose.find((x) => x.id === el.dataset.id); if (r) openGlucoseSheet(r); };
+function closeSheetIf(id) { const t = topSheet(); if (t && t.id === id) closeSheet(t); }
+
+Actions['glucose-save'] = async (el) => {
+  const sheet = topSheet().el;
+  const unit = S.settings.glucoseUnit;
+  const raw0 = parseNum(fieldVal(sheet, 'value'));
+  const mgdl = raw0 === null ? null : Math.round(fromUnit(raw0, unit));
+  const p = plausibility(mgdl);
+  if (p === 'invalid') return showFormError(`Bitte einen Wert eingeben (${unit === 'mmol' ? 'z. B. 6,4' : 'z. B. 115'} ${unitLabel(unit)}).`);
+  const date = fieldVal(sheet, 'date') || S.day;
+  const time = parseTime(fieldVal(sheet, 'time')) || nowTime();
+  const ts = isoTimeToTs(date, time);
+  if (!isValidIso(date)) return showFormError('Bitte ein gültiges Datum wählen.');
+  if (ts > Date.now() + 5 * 60000) return showFormError('Der Zeitpunkt liegt in der Zukunft.');
+  if (p === 'ask') {
+    const ok = await confirmDialog({ title: 'Ungewöhnlicher Wert', message: `${fmtGlucose(mgdl, unit, true)} liegt außerhalb von ${fmtGlucose(20, unit)}–${fmtGlucose(600, unit, true)}. Stimmt der Wert?`, ok: 'Ja, sichern', cancel: 'Korrigieren' });
+    if (!ok) return;
+  }
+  const id = el.dataset.id;
+  const old = id ? S.glucose.find((x) => x.id === id) : null;
+  const rec = { ...(old || {}), id: old ? old.id : uid('g'), ts, mgdl, source: old ? old.source : 'manual', context: Form.values.context || '', note: fieldVal(sheet, 'note').trim().slice(0, 200) };
+  await Storage.put('glucose', rec);
+  S.glucose = S.glucose.filter((x) => x.id !== rec.id).concat(rec).sort((a, b) => a.ts - b.ts);
+  S.day = tsToIso(ts);
+  closeAllSheets();
+  S.counts.glucose = S.glucose.length;
+  render();
+  const c = classify(mgdl, S.settings);
+  toast(`${fmtGlucose(mgdl, unit, true)} gesichert · ${c.label}`, { type: 'success' });
+};
+
+Actions['glucose-delete'] = async (el) => {
+  const ok = await confirmDialog({ title: 'Wert löschen?', message: 'Der Blutzuckerwert wird gelöscht.', ok: 'Löschen', danger: true });
+  if (!ok) return;
+  await Storage.del('glucose', el.dataset.id);
+  S.glucose = S.glucose.filter((x) => x.id !== el.dataset.id);
+  S.counts.glucose = S.glucose.length;
+  closeAllSheets();
+  render();
+  toast('Wert gelöscht');
+};
+
+/* ---------- Tageswerte (Wasser, Stimmung) ---------- */
+async function updateDaily(date, patchObj) {
+  const cur = S.daily.get(date) || { date };
+  const next = { ...cur, ...patchObj };
+  await Storage.put('daily', next);
+  S.daily.set(date, next);
+  return next;
+}
+Actions['water-add'] = async (el) => {
+  const ml = Number(el.dataset.ml) || 0;
+  const date = S.tab === 'today' && !el.dataset.close ? S.day : todayIso();
+  const cur = (S.daily.get(date) || {}).waterMl || 0;
+  await updateDaily(date, { waterMl: cur + ml });
+  if (el.dataset.close) closeSheetIf('quick');
+  render();
+  haptic();
+  toast(`+${fmtInt(ml)} ml Wasser · ${fmtInt(cur + ml)} ml`, { action: { label: 'Rückgängig', act: 'water-undo' }, duration: 5000 });
+  S.lastWater = { date, before: cur };
+};
+Actions['water-undo'] = async () => {
+  if (!S.lastWater) return;
+  await updateDaily(S.lastWater.date, { waterMl: S.lastWater.before });
+  S.lastWater = null;
+  render();
+};
+
+const MOOD_LABELS = ['sehr schlecht', 'eher schlecht', 'mittel', 'eher gut', 'sehr gut'];
+Actions['mood-new'] = () => {
+  closeSheetIf('quick');
+  const date = S.tab === 'today' ? S.day : todayIso();
+  const cur = S.daily.get(date) || {};
+  Form.values = { mood: cur.mood || '', energy: cur.energy || '' };
+  openSheet({
+    id: 'mood',
+    title: `Stimmung & Energie · ${dayLabel(date)}`,
+    body: () => html`
+      <div class="field"><span class="field-label">Stimmung</span>${chipGroup('mood', Form.values.mood, MOOD_LABELS.map((l, i) => ({ value: i + 1, label: `${i + 1} · ${l}` })))}</div>
+      <div class="field"><span class="field-label">Energie</span>${chipGroup('energy', Form.values.energy, MOOD_LABELS.map((l, i) => ({ value: i + 1, label: `${i + 1} · ${l}` })))}</div>
+      <div class="field"><label for="m-note">Notiz zum Tag (optional)</label><input class="input" id="m-note" name="note" maxlength="300" value="${cur.note || ''}"></div>`,
+    foot: () => html`<button type="button" class="btn" data-act="sheet-close"><span>Abbrechen</span></button><button type="button" class="btn primary" data-act="mood-save" data-date="${date}"><span>Sichern</span></button>`
+  });
+};
+Actions['mood-save'] = async (el) => {
+  const note = fieldVal(topSheet().el, 'note').trim().slice(0, 300);
+  const toLvl = (v) => { const n = Number(v); return n >= 1 && n <= 5 ? n : null; };
+  await updateDaily(el.dataset.date, { mood: toLvl(Form.values.mood), energy: toLvl(Form.values.energy), note });
+  closeAllSheets();
+  render();
+  toast('Gesichert', { type: 'success' });
+};
+
+/* ---------- Blutdruck ---------- */
+Actions['bp-new'] = () => {
+  closeSheetIf('quick');
+  const iso = S.tab === 'today' ? S.day : todayIso();
+  openSheet({
+    id: 'bp',
+    title: 'Blutdruck eintragen',
+    body: () => html`
+      <div class="field-row three">
+        <div class="field"><label for="bp-sys">Systolisch</label><input class="input" id="bp-sys" name="sys" inputmode="numeric" autofocus></div>
+        <div class="field"><label for="bp-dia">Diastolisch</label><input class="input" id="bp-dia" name="dia" inputmode="numeric"></div>
+        <div class="field"><label for="bp-pulse">Puls</label><input class="input" id="bp-pulse" name="pulse" inputmode="numeric" placeholder="optional"></div>
+      </div>
+      <p class="hint" style="margin-top:-6px">in mmHg · Puls in Schlägen pro Minute</p>
+      <div class="field-row">
+        <div class="field"><label for="bp-date">Datum</label><input class="input" id="bp-date" name="date" type="date" value="${iso}" max="${todayIso()}"></div>
+        <div class="field"><label for="bp-time">Uhrzeit</label><input class="input" id="bp-time" name="time" type="time" value="${iso === todayIso() ? nowTime() : '08:00'}"></div>
+      </div>
+      <p class="error-text" data-error hidden></p>`,
+    foot: () => html`<button type="button" class="btn" data-act="sheet-close"><span>Abbrechen</span></button><button type="button" class="btn primary" data-act="bp-save"><span>Sichern</span></button>`
+  });
+};
+Actions['bp-save'] = async () => {
+  const el = topSheet().el;
+  const sys = parseNum(fieldVal(el, 'sys'));
+  const dia = parseNum(fieldVal(el, 'dia'));
+  const pulseRaw = fieldVal(el, 'pulse').trim();
+  const pulse = parseNum(pulseRaw);
+  if (sys === null || dia === null || sys < LIMITS.sys[0] || sys > LIMITS.sys[1] || dia < LIMITS.dia[0] || dia > LIMITS.dia[1] || dia >= sys) return showFormError('Bitte beide Werte eingeben, z. B. 135 und 85.');
+  if (pulseRaw && (pulse === null || pulse < 25 || pulse > 250)) return showFormError('Puls bitte zwischen 25 und 250.');
+  const date = fieldVal(el, 'date') || todayIso();
+  const ts = isoTimeToTs(date, parseTime(fieldVal(el, 'time')) || nowTime());
+  const rec = { id: uid('bp'), ts, sys: Math.round(sys), dia: Math.round(dia), pulse: pulseRaw ? Math.round(pulse) : null };
+  await Storage.put('vitals', rec);
+  S.vitals = S.vitals.concat(rec).sort((a, b) => a.ts - b.ts);
+  closeAllSheets();
+  render();
+  toast(`${rec.sys}/${rec.dia} mmHg gesichert`, { type: 'success' });
+};
+
+/* ---------- Laborwerte (HbA1c) ---------- */
+Actions['lab-new'] = () => {
+  openSheet({
+    id: 'lab',
+    title: 'HbA1c-Laborwert',
+    body: () => html`
+      <div class="field-row">
+        <div class="field"><label for="lab-val">HbA1c</label><div class="input-unit"><input class="input" id="lab-val" name="value" inputmode="decimal" autofocus><span class="unit">%</span></div></div>
+        <div class="field"><label for="lab-date">Datum</label><input class="input" id="lab-date" name="date" type="date" value="${todayIso()}" max="${todayIso()}"></div>
+      </div>
+      ${S.labValues.length ? html`<div class="list">${S.labValues.slice().sort((a, b) => b.date.localeCompare(a.date)).map((l) => html`<div class="row" data-key="lab-${l.id}"><span class="row-main"><span class="row-title">${fmtNum(l.value, 1)} %</span><span class="row-sub">${fmtDate(l.date, 'numeric')}</span></span><button type="button" class="icon-btn" data-act="lab-delete" data-id="${l.id}" aria-label="Laborwert vom ${fmtDate(l.date, 'numeric')} löschen">${icon('trash')}</button></div>`)}</div>` : ''}
+      <p class="error-text" data-error hidden></p>`,
+    foot: () => html`<button type="button" class="btn" data-act="sheet-close"><span>Abbrechen</span></button><button type="button" class="btn primary" data-act="lab-save"><span>Sichern</span></button>`
+  });
+};
+Actions['lab-save'] = async () => {
+  const el = topSheet().el;
+  const v = parseNum(fieldVal(el, 'value'));
+  const date = fieldVal(el, 'date');
+  if (v === null || v < LIMITS.hba1c[0] || v > LIMITS.hba1c[1]) return showFormError('Bitte den HbA1c in Prozent eingeben (z. B. 7,2).');
+  if (!isValidIso(date)) return showFormError('Bitte ein Datum wählen.');
+  S.labValues = S.labValues.concat({ id: uid('lab'), type: 'hba1c', date, value: Math.round(v * 10) / 10 });
+  await Storage.setMeta('labValues', S.labValues);
+  closeAllSheets();
+  render();
+  toast('Laborwert gesichert', { type: 'success' });
+};
+Actions['lab-delete'] = async (el) => {
+  S.labValues = S.labValues.filter((l) => l.id !== el.dataset.id);
+  await Storage.setMeta('labValues', S.labValues);
+  refreshSheet('lab');
+  render();
+};
+
+/* ---------- Sensor-CSV importieren ---------- */
+Actions['csv-import'] = () => {
+  S.csv = null;
+  openSheet({
+    id: 'csv',
+    title: 'Sensordaten importieren',
+    body: () => {
+      const c = S.csv;
+      const unit = S.settings.glucoseUnit;
+      if (!c || !c.res) {
+        return html`<p style="margin-top:0">CSV-Export deines Sensors bzw. Messgeräts wählen (z. B. LibreView, Dexcom Clarity). Vorhandene Werte bleiben unverändert, doppelte werden übersprungen.</p>
+          <div class="field"><label for="csv-file">CSV-Datei</label><input class="input" id="csv-file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" data-act="csv-file"></div>
+          <p class="error-text" data-error ${c && c.error ? '' : raw('hidden')}>${c && c.error ? c.error : ''}</p>
+          <p class="hint">Einen eigenen Leser für deinen Sensor baue ich, sobald du eine Beispieldatei hast.</p>`;
+      }
+      const r = c.res;
+      const first = c.fresh[0];
+      const last = c.fresh[c.fresh.length - 1];
+      return html`
+        <table class="preview-table">
+          <tr><td>Gefundene Werte</td><td>${fmtInt(r.rows.length)}</td></tr>
+          <tr><td>Neu</td><td>${fmtInt(c.fresh.length)}</td></tr>
+          <tr><td>Schon vorhanden / doppelt</td><td>${fmtInt(c.duplicates)}</td></tr>
+          <tr><td>Übersprungene Zeilen</td><td>${fmtInt(r.skipped)}</td></tr>
+          <tr><td>Einheit in der Datei</td><td>${unitLabel(r.unit)}</td></tr>
+          ${first ? html`<tr><td>Zeitraum</td><td>${fmtDate(tsToIso(first.ts), 'numeric')} – ${fmtDate(tsToIso(last.ts), 'numeric')}</td></tr>` : ''}
+        </table>
+        ${r.ambiguousOrder || c.orderForced ? html`<div class="field" style="margin-top:14px"><span class="field-label">Datumsformat in der Datei</span>
+          ${chipGroup('csvOrder', r.order, [{ value: 'dmy', label: 'Tag/Monat/Jahr' }, { value: 'mdy', label: 'Monat/Tag/Jahr' }])}
+          <p class="hint">Die Datei lässt beides zu. Prüfe den ersten Wert unten.</p></div>` : ''}
+        ${c.fresh.length ? html`<p class="section-label">Erste Werte</p><div class="list">${c.fresh.slice(0, 5).map((x, i) => html`<div class="row" data-key="csv-${i}"><span class="row-main"><span class="row-title">${fmtDate(tsToIso(x.ts), 'numeric')} · ${fmtTime(x.ts)} Uhr</span></span><span class="row-value">${fmtGlucose(x.mgdl, unit, true)}</span></div>`)}</div>` : html`<p class="muted">Keine neuen Werte – alles war schon da.</p>`}
+        <p class="hint">Zeiten ohne Zeitzonenangabe gelten als Ortszeit dieses Geräts (inkl. Sommerzeit).</p>`;
+    },
+    foot: () => (S.csv && S.csv.res ? html`<button type="button" class="btn" data-act="csv-reset"><span>Andere Datei</span></button><button type="button" class="btn primary" data-act="csv-apply" ${S.csv.fresh.length ? '' : raw('disabled')}><span>${fmtInt(S.csv.fresh.length)} übernehmen</span></button>` : null),
+    onClose: () => { S.csv = null; }
+  });
+};
+function csvAnalyse(text, order) {
+  const res = parseGlucoseCsv(text, order ? { order } : {});
+  if (!res.ok) { S.csv = { text, error: res.error }; refreshSheet('csv'); return; }
+  const { fresh, duplicates } = dedupeAgainst(res.rows, S.glucose);
+  S.csv = { text, res, fresh, duplicates, orderForced: Boolean(order) };
+  refreshSheet('csv');
+}
+Actions['csv-file'] = async (el, ev) => {
+  if (ev.type !== 'change' || !el.files || !el.files[0]) return;
+  try { csvAnalyse(await readFileText(el.files[0])); } catch (_) { S.csv = { error: 'Die Datei konnte nicht gelesen werden.' }; refreshSheet('csv'); }
+};
+Actions['csv-reset'] = () => { S.csv = null; refreshSheet('csv'); };
+const basePick = Actions.pick;
+Actions.pick = (el) => {
+  basePick(el);
+  if (el.dataset.name === 'csvOrder' && S.csv && S.csv.text) csvAnalyse(S.csv.text, el.dataset.value);
+};
+Actions['csv-apply'] = async () => {
+  const c = S.csv;
+  if (!c || !c.fresh.length) return;
+  const recs = c.fresh.map((r) => ({ id: uid('s'), ts: r.ts, mgdl: r.mgdl, source: r.source, context: '', note: '' }));
+  await Storage.putMany('glucose', recs);
+  S.glucose = S.glucose.concat(recs).sort((a, b) => a.ts - b.ts);
+  S.counts.glucose = S.glucose.length;
+  S.csv = null;
+  closeAllSheets();
+  render();
+  toast(`${plural(recs.length, 'Wert', 'Werte')} übernommen`, { type: 'success' });
+};
+
+/* ---------- Beispieldaten ---------- */
+Actions['toggle-demo'] = async (el) => {
+  if (el.checked) {
+    const recs = demoReadings(Date.now());
+    await Storage.putMany('glucose', recs);
+    toast('Beispieldaten eingefügt (14 Tage)');
+  } else {
+    await Storage.delMany('glucose', S.glucose.filter((r) => r.demo).map((r) => r.id));
+    toast('Beispieldaten entfernt');
+  }
+  await loadRecords();
+  await refreshCounts();
+  render();
+};
 
 /* ---------- Mehr ---------- */
 function navRow({ act, iconName, title, sub = '', value = '', data = {}, color = null, danger = false }) {
@@ -279,7 +798,7 @@ function viewSettings() {
     <div class="list" data-key="set-app">
       ${navRow({ act: 'open-changelog', iconName: 'sparkle', title: 'Was ist neu?', value: `Version ${APP_VERSION}`, color: '#ff9500' })}
       ${navRow({ act: 'open-install', iconName: 'phone', title: 'Installationshilfe', color: '#30b0c7' })}
-      <div class="row"><span class="row-icon" style="background:#8e8e93">${icon('sparkle')}</span><span class="row-main"><span class="row-title">Beispieldaten</span><span class="row-sub">Kommt mit Etappe 2, sobald es Blutzuckerwerte gibt.</span></span></div>
+      <div class="row" data-key="demo-row"><span class="row-icon" style="background:#8e8e93">${icon('sparkle')}</span><span class="row-main"><span class="row-title">Beispieldaten</span><span class="row-sub">14 Tage Beispiel-Blutzucker zum Ausprobieren; lassen sich wieder entfernen</span></span>${switchHtml({ act: 'toggle-demo', checked: S.hasDemo, label: 'Beispieldaten' })}</div>
       ${navRow({ act: 'go-sub', data: { sub: 'data' }, iconName: 'database', title: 'Daten & Backup', color: '#0a84ff' })}
     </div>
     <div class="list" data-key="set-reset">
@@ -306,6 +825,12 @@ function viewData() {
         <button type="button" class="btn" data-act="backup-import">${icon('upload')}<span>Backup laden</span></button>
       </div>
       <p class="hint">Lädt auch Backups aus IRONLOG (Training, Ernährung, Körper).</p>
+    </section>
+    <section class="card" data-key="import-card">
+      <h2 class="card-title">${icon('drop')}<span class="grow">Sensordaten</span></h2>
+      <p class="muted" style="margin-top:0">CSV-Export von LibreView, Dexcom Clarity oder anderen – nur ergänzen, Dubletten werden übersprungen.</p>
+      <button type="button" class="btn" data-act="csv-import">${icon('upload')}<span>CSV importieren</span></button>
+      <p class="hint">Apple Health folgt mit Etappe 5.</p>
     </section>
     <section class="card" data-key="counts-card">
       <h2 class="card-title">Auf diesem Gerät</h2>
@@ -503,16 +1028,66 @@ Actions['set-appearance'] = (el) => saveSettings({ ...S.settings, appearance: el
 Actions['set-accent'] = (el) => saveSettings({ ...S.settings, accent: el.dataset.value });
 
 /* ---------- Infos ---------- */
+const infoBtn = (k) => infoButton(k, `Erklärung: ${INFO[k].title}`);
+const LAB_NOTE = 'Rechenwert aus deinen eingetragenen Daten – ersetzt keinen Laborwert und keine ärztliche Auswertung.';
 const INFO = {
   tir: {
-    title: 'Zielbereich 70–180 mg/dL',
-    text: 'Die Vorgabe 70–180 mg/dL und die Unterzucker-Grenze 70 mg/dL stammen aus dem internationalen Konsens zur „Time in Range“ (Battelino et al., Diabetes Care 2019). Das ist eine allgemeine Vorgabe – stimme deine eigenen Zielwerte mit deinem Arzt ab und trage sie hier ein.'
+    title: 'Zeit im Zielbereich (TIR)',
+    text: [
+      'Anteil deiner Werte im eigenen Zielbereich (Vorgabe 70–180 mg/dL), daneben darunter (TBR) und darüber (TAR).',
+      'Mit Sensordaten: Anteil der Messzeit. Mit Handmessungen: Anteil der Messungen – das ist nur ein grober Anhalt, weil meist zu bestimmten Zeiten gemessen wird.',
+      'Quelle: Battelino T. et al., „Clinical Targets for CGM Data Interpretation: Recommendations From the International Consensus on Time in Range“, Diabetes Care 2019. Die Werte 70–180 sind eine allgemeine Vorgabe – stimme deine Zielwerte mit deinem Arzt ab.'
+    ]
+  },
+  tbr: {
+    title: 'Unter dem Zielbereich (TBR)',
+    text: [
+      'Anteil der Werte unter deiner Untergrenze. In Klammern: Anteil unter 54 mg/dL (3,0 mmol/L), wie im Konsens getrennt ausgewiesen.',
+      'Quelle: Battelino T. et al., Diabetes Care 2019.'
+    ]
+  },
+  mean: {
+    title: 'Mittelwert',
+    text: ['Arithmetisches Mittel aller Werte im gewählten Zeitraum: Summe ÷ Anzahl. Mit Sensordaten werden nur Sensorwerte gemittelt, sonst deine Handmessungen.']
+  },
+  cv: {
+    title: 'Variationskoeffizient (CV)',
+    text: [
+      'Schwankung der Werte: CV = Standardabweichung ÷ Mittelwert × 100 %. Die Standardabweichung ist die Stichproben-Standardabweichung.',
+      'Quelle: Danne T. et al., „International Consensus on Use of Continuous Glucose Monitoring“, Diabetes Care 2017; Battelino T. et al., Diabetes Care 2019.'
+    ]
+  },
+  gmi: {
+    title: 'GMI (Glukose-Management-Indikator)',
+    text: [
+      'Schätzt aus dem Sensor-Mittelwert, wo ein HbA1c ungefähr liegen könnte: GMI (%) = 3,31 + 0,02392 × Mittelwert in mg/dL.',
+      'Wird nur gezeigt bei mindestens 14 Tagen Sensordaten mit mindestens 70 % Abdeckung. Aus Handmessungen wird kein GMI berechnet.',
+      'Quelle: Bergenstal R. M. et al., „Glucose Management Indicator (GMI)“, Diabetes Care 2018. Der GMI kann deutlich vom Labor-HbA1c abweichen.'
+    ]
+  },
+  profile: {
+    title: 'Tagesprofil',
+    text: [
+      'Alle Werte des Zeitraums nach Uhrzeit in Stundenfenster sortiert. Linie: Median (50 %). Dunkle Fläche: mittlere Hälfte (25–75 %). Helle Fläche: 5–95 %.',
+      'Angelehnt an das „Ambulante Glukoseprofil“ (AGP), Battelino T. et al., Diabetes Care 2019. Bei wenigen Handmessungen ist das Profil nur grob.'
+    ]
+  },
+  trend: {
+    title: 'Trendpfeil',
+    text: [
+      'Nur bei Sensordaten: Änderung gegenüber dem Wert vor 10–20 Minuten, umgerechnet auf mg/dL pro Minute. → unter 1 · ↗/↘ 1–2 · ↑/↓ 2–3 · ⇈/⇊ über 3 mg/dL pro Minute.',
+      'Rechnet nur rückwärts und sagt nichts über den weiteren Verlauf voraus.'
+    ]
+  },
+  hba1c: {
+    title: 'HbA1c (Laborwert)',
+    text: ['Hier trägst du den HbA1c aus deinem Laborbefund ein. GlukoLog rechnet damit nichts aus, sondern zeigt ihn neben deinen eigenen Werten an. Das Ziel 7,0 % hast du selbst genannt.']
   }
 };
 Actions.info = (el) => {
   const i = INFO[el.dataset.keyInfo];
   if (!i) return;
-  openSheet({ id: 'info', title: i.title, body: () => html`<p style="margin-top:0">${i.text}</p><p class="hint">${NOT_MEDICAL}</p>` });
+  openSheet({ id: 'info', title: i.title, body: () => html`${[].concat(i.text).map((t, n) => html`<p ${n ? '' : raw('style="margin-top:0"')}>${t}</p>`)}<p class="hint">${LAB_NOTE}</p><p class="hint">${NOT_MEDICAL}</p>` });
 };
 
 Actions['open-changelog'] = async () => {

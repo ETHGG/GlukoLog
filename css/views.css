@@ -24,3 +24,65 @@
 .steps-list { margin: 0; padding-left: 22px; }
 .steps-list li { margin: 0 0 8px; }
 .source-tag { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; color: var(--text-2); }
+
+/* ---------- Heute & Blutzucker (Etappe 2) ---------- */
+.today-head { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; }
+.today-head .grow { flex: 1; min-width: 0; }
+.day-nav { display: flex; gap: 2px; flex: none; }
+.day-nav .icon-btn { padding: 0 10px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.day-nav .icon-btn:disabled { opacity: .35; }
+.day-nav [data-act="day-prev"] .icon { transform: none; }
+
+.hero {
+  display: grid; grid-template-columns: auto 1fr; grid-template-areas: "v u" "m m";
+  align-items: baseline; column-gap: 8px; row-gap: 2px;
+  width: 100%; text-align: left; border: 0; background: var(--surface-2);
+  border-radius: var(--r-md); padding: 12px 14px; color: var(--text);
+}
+.hero-value { grid-area: v; font-size: 3rem; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hero-unit { grid-area: u; color: var(--text-2); font-weight: 600; }
+.hero-meta { grid-area: m; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: .9375rem; }
+.trend { font-size: 1.75rem; color: var(--text); margin-left: 4px; line-height: 1; vertical-align: -2px; }
+
+.zone { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; border-radius: 999px; padding: 2px 10px; font-size: .875rem; }
+.zone-low { color: var(--low); background: color-mix(in srgb, var(--low) 12%, transparent); }
+.zone-in { color: var(--in); background: color-mix(in srgb, var(--in) 12%, transparent); }
+.zone-high { color: var(--high); background: color-mix(in srgb, var(--high) 14%, transparent); }
+.zone-dot { flex: none; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 2px 4px; }
+.lg { font-weight: 700; }
+.lg-in { color: var(--in); }
+.lg-low { color: var(--low); }
+.lg-high { color: var(--high); }
+
+.kv-sub { font-size: .8125rem; color: var(--text-2); overflow-wrap: anywhere; }
+.kv-label { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.kv-label .info-btn { margin: -10px -8px -10px 0; }
+.mini-btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.mini-btns .chip { flex: 1 1 0; min-width: 0; justify-content: center; padding-left: 4px; padding-right: 4px; }
+
+.value-list { margin: 10px -16px 0; }
+.value-list .row { padding-top: 8px; padding-bottom: 8px; min-height: var(--tap); }
+
+.tir-wrap { margin: 8px 0 10px; }
+.kpi-table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.kpi-table th { text-align: left; font-weight: 400; color: var(--text-2); padding: 4px 8px 4px 0; vertical-align: middle; }
+.kpi-table td { text-align: right; font-weight: 600; white-space: nowrap; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.kpi-table tr + tr th, .kpi-table tr + tr td { border-top: 1px solid var(--separator); }
+.kpi-table .info-btn { margin: -10px 0; vertical-align: middle; }
+
+.hypo-plan { white-space: pre-wrap; background: var(--surface); border-radius: var(--r-sm); padding: 8px 10px; }
+
+.quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.quick-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 92px; padding: 10px 6px; border: 0; border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--text); font-weight: 600; text-align: center;
+}
+.quick-tile .row-icon { width: 40px; height: 40px; border-radius: 12px; }
+.quick-tile .row-icon .icon { width: 22px; height: 22px; }
+.field-row.three { grid-template-columns: 1fr 1fr 1fr; }
+.input-unit.big .input { font-size: 1.75rem; font-weight: 700; min-height: 56px; }
+.seg.seg-tight > button { padding-left: 4px; padding-right: 4px; }
+@media (max-width: 359px) { .seg.seg-tight > button { font-size: .8125rem; padding-left: 2px; padding-right: 2px; } }

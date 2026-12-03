@@ -9,3 +9,21 @@
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .chart .dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
 .chart-summary { font-size: .875rem; color: var(--text-2); margin: 6px 0 0; }
+.chart .line.thin { stroke-width: 1.5; stroke-dasharray: 4 4; opacity: .7; }
+.chart .hypo-line { stroke: var(--low); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.chart .pt { stroke: var(--surface); stroke-width: 1.5; }
+.chart .pt.in { fill: var(--in); }
+.chart .pt.low { fill: var(--low); }
+.chart .pt.high { fill: var(--high); }
+.chart .marker line { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart .marker .mk-icon { fill: none; stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.chart .marker text { font-size: 10px; font-weight: 600; fill: var(--text-2); }
+.chart .p-outer { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.chart .p-inner { fill: color-mix(in srgb, var(--accent) 30%, transparent); }
+.tir-bar { border-radius: 8px; overflow: hidden; height: 26px; }
+.tir-bar .seg-vlow { fill: #8b1a12; }
+.tir-bar .seg-low { fill: var(--low); }
+.tir-bar .seg-in { fill: var(--in); }
+.tir-bar .seg-high { fill: var(--high); }
+.tir-bar .seg-vhigh { fill: #c76a00; }
+.chart-wrap { margin: 4px -4px 0; }

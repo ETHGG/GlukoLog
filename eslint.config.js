@@ -5,7 +5,7 @@ export default [
   {
     files: ['js/**/*.js'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: { ...globals.browser } },
-    rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }], 'no-dupe-keys': 'error', 'no-unreachable': 'error' }
+    rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }], 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'no-irregular-whitespace': ['error', { skipStrings: false, skipRegExps: false, skipTemplates: false, skipComments: false }] }
   },
   {
     files: ['js/theme-boot.js'],
