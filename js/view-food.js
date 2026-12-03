@@ -269,9 +269,10 @@ async function handleBarcode(code) {
     return;
   }
   const ctrl = new AbortController();
-  const wait = openSheet({ id: 'off-wait', title: 'Produkt wird gesucht …', body: () => html`<p role="status">Barcode <span class="num">${clean}</span> bei Open Food Facts.</p><p class="hint">${OFF_NOTICE}</p>`, onClose: () => ctrl.abort() });
+  let waitClosed = false;   // nicht an der Klasse „open“ ablesen: die kommt erst im nächsten Bild – eine schnelle Antwort wäre sonst verloren
+  const wait = openSheet({ id: 'off-wait', title: 'Produkt wird gesucht …', body: () => html`<p role="status">Barcode <span class="num">${clean}</span> bei Open Food Facts.</p><p class="hint">${OFF_NOTICE}</p>`, onClose: () => { waitClosed = true; ctrl.abort(); } });
   const res = await fetchProduct(clean, ctrl.signal);
-  if (res.aborted || !document.contains(wait.el) || !wait.el.classList.contains('open')) return;
+  if (res.aborted || waitClosed) return;
   closeSheet(wait);
   const then = Pick.mode === 'pick' ? 'pick' : 'track';
   if (res.ok) openFoodEditor({ prefill: res.prefill, then });

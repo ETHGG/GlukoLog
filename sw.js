@@ -1,4 +1,4 @@
-/* GlukoLog · Service Worker · Build 0.3.1
+/* GlukoLog · Service Worker · Build 0.3.2
    ----------------------------------------------------------------------------
    · Offline: Beim Installieren landen index.html und JEDE Datei aus ASSETS im
      Cache dieser Build-Kennung. Danach startet die App ohne Netz.
@@ -13,7 +13,7 @@
    ---------------------------------------------------------------------------- */
 'use strict';
 
-const BUILD = '0.3.1';
+const BUILD = '0.3.2';
 const PREFIX = 'glukolog-';
 const CACHE = PREFIX + BUILD;
 const SCOPE = self.registration.scope;

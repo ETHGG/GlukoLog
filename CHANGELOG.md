@@ -2,6 +2,9 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.3.2 – 03.12.2026 · Korrektur
+- Barcode: sehr schnelle Antwort von Open Food Facts kam an, bevor das Warte-Sheet als „offen“ markiert war, und wurde verworfen. Der Zustand wird jetzt über onClose verfolgt.
+
 ## 0.3.1 – 03.12.2026 · Korrektur
 - Statistik: Labor-HbA1c-Zeile (Wert + Datum) lief bei 320 pt über die Breite; Datum jetzt in eigener Zeile.
 - Browser-Tests rechnen mit breiterer Schrift (wie auf dem CI-Rechner) und prüfen das Layout auch nach einem Labor-Eintrag.
