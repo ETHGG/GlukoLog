@@ -42,9 +42,12 @@ const BASE = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const results = [];
 
+/** Feste Testuhr: Donnerstag, 03.12.2026, 14:00 Berliner Zeit. */
+const NOON = '2026-12-03T14:00:00+01:00';
+/** Jeder Test läuft mit fester Uhr (Stolperfalle 13); andere Zeitpunkte per { clock: '…' }. */
 async function check(name, fn, ctxOptions = {}) {
   if (process.env.E2E_ONLY && !name.includes(process.env.E2E_ONLY)) return;
-  const { width = 390, scheme = 'light', sw = false, clock = null, ...rest } = ctxOptions;
+  const { width = 390, scheme = 'light', sw = false, clock = NOON, ...rest } = ctxOptions;
   const ctx = await browser.newContext({
     viewport: { width, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     locale: 'de-DE', timezoneId: 'Europe/Berlin', colorScheme: scheme, serviceWorkers: sw ? 'allow' : 'block', acceptDownloads: true, ...rest
@@ -313,8 +316,7 @@ await check('Alles zurücksetzen (doppelt bestätigt) leert wirklich alles', asy
 });
 
 
-/* ---------- Etappe 2: Heute & Blutzucker (feste Uhrzeit 03.12.2026 14:00) ---------- */
-const NOON = '2026-12-03T14:00:00+01:00';
+/* ---------- Etappe 2: Heute & Blutzucker (feste Uhrzeit 03.12.2026 14:00, siehe NOON oben) ---------- */
 const quick = async (page) => { await page.click('#fab'); await page.waitForTimeout(350); };
 const saveGlucose = async (page, value) => {
   await page.fill('.sheet.open [name="value"]', value);
@@ -1354,7 +1356,7 @@ await check('Feinschliff: Zahlen bleiben ganz, Blutdruck gegen eigenes Ziel, ruh
   await page.click('[data-key-info="hypo-events"]');
   await page.waitForTimeout(300);
   assert.ok((await page.textContent('.sheet.open')).includes('höchstens 30 Minuten'));
-}, { width: 320 });
+}, { width: 320, clock: NOON });
 
 await check('Offline-Start über den Service Worker', async (page, ctx) => {
   await open(page);
