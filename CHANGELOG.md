@@ -2,6 +2,10 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.3.1 – 03.12.2026 · Korrektur
+- Statistik: Labor-HbA1c-Zeile (Wert + Datum) lief bei 320 pt über die Breite; Datum jetzt in eigener Zeile.
+- Browser-Tests rechnen mit breiterer Schrift (wie auf dem CI-Rechner) und prüfen das Layout auch nach einem Labor-Eintrag.
+
 ## 0.3.0 – 03.12.2026 · Etappe 3: Ernährung
 - Tab Ernährung: Tag vor/zurück, Tagessumme (KH groß, kcal, Eiweiß, Fett, Ballaststoffe, Zucker) gegen eigene Ziele;
   unbekannte Werte werden als „Mindestwert“ gekennzeichnet; Mahlzeiten (Frühstück … Spät) mit Blutzucker davor

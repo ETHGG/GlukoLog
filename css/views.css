@@ -71,6 +71,8 @@
 .kpi-table td { text-align: right; font-weight: 600; white-space: nowrap; padding: 4px 0; font-variant-numeric: tabular-nums; }
 .kpi-table tr + tr th, .kpi-table tr + tr td { border-top: 1px solid var(--separator); }
 .kpi-table .info-btn { margin: -10px 0; vertical-align: middle; }
+.kpi-table td .muted { white-space: normal; font-weight: 400; }
+.kpi-table td .kpi-sub { display: block; }
 
 .hypo-plan { white-space: pre-wrap; background: var(--surface); border-radius: var(--r-sm); padding: 8px 10px; }
 

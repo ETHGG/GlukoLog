@@ -303,7 +303,7 @@ function glucoseKpiCard(where) {
           <tr><th scope="row">Standardabweichung</th><td>${s.sd === null ? '–' : fmtGlucose(s.sd, unit, true)}</td></tr>
           <tr><th scope="row">Variationskoeffizient ${infoBtn('cv')}</th><td>${s.cv === null ? '–' : `${fmtNum(s.cv, 1)} %`}</td></tr>
           <tr><th scope="row">Geschätzter HbA1c (GMI) ${infoBtn('gmi')}</th><td>${s.gmi === null ? html`<span class="muted small">${s.gmiReason}</span>` : `${fmtNum(s.gmi, 1)} %`}</td></tr>
-          <tr><th scope="row">Labor-HbA1c ${infoBtn('hba1c')}</th><td>${lab ? html`${fmtNum(lab.value, 1)} % <span class="muted small">(${fmtDate(lab.date, 'numeric')})</span>` : html`<span class="muted small">noch keiner</span>`}</td></tr>
+          <tr><th scope="row">Labor-HbA1c ${infoBtn('hba1c')}</th><td>${lab ? html`${fmtNum(lab.value, 1)} %<span class="muted small kpi-sub">${fmtDate(lab.date, 'numeric')}</span>` : html`<span class="muted small">noch keiner</span>`}</td></tr>
         </table>`}
       <div class="btn-row" style="margin-top:12px">
         <button type="button" class="btn" data-act="lab-new"><span>Laborwert eintragen</span></button>

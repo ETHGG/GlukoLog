@@ -51,6 +51,11 @@ async function check(name, fn, ctxOptions = {}) {
   });
   await ctx.route(/openfoodfacts\.org/, (r) => r.fulfill({ status: 404, body: '{}' }));
   if (clock) await ctx.clock.install({ time: new Date(clock) });
+  // Breite Schrift wie auf dem CI-Runner (Ubuntu) – lokal und in CI gleich streng.
+  await ctx.addInitScript(() => {
+    const add = () => { const st = document.createElement('style'); st.textContent = ':root { --font: "DejaVu Sans", sans-serif !important; }'; document.head.append(st); };
+    if (document.head) add(); else document.addEventListener('DOMContentLoaded', add, { once: true });
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -515,6 +520,7 @@ for (const width of [320, 440]) {
       await sheetBtn(page, 'Sichern').click();
       await page.waitForTimeout(350);
       assert.ok((await page.textContent('[data-key="kpi-stats"]')).includes('7,2 %'));
+      await layoutChecks(page, 'Statistik mit Labor-HbA1c');
       // Ausschalten entfernt nur Beispielwerte
       await page.evaluate(() => window.__GLUKOLOG__.Storage.put('glucose', { id: 'mine', ts: Date.now() - 3600000, mgdl: 123, source: 'manual' }));
       await sub(page, 'settings');
