@@ -86,3 +86,66 @@
 .input-unit.big .input { font-size: 1.75rem; font-weight: 700; min-height: 56px; }
 .seg.seg-tight > button { padding-left: 4px; padding-right: 4px; }
 @media (max-width: 359px) { .seg.seg-tight > button { font-size: .8125rem; padding-left: 2px; padding-right: 2px; } }
+
+/* ---------- Ernährung (Etappe 3) ---------- */
+.carb-hero { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+.goal-row { padding: 8px 0; }
+.goal-row + .goal-row { border-top: 1px solid var(--separator); }
+.goal-label { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.goal-label > :last-child { font-weight: 600; }
+.goal-track { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+.goal-fill { display: block; height: 100%; border-radius: 99px; background: var(--accent-text); }
+.goal-fill.over { background: var(--high); }
+.goal-sub { margin-top: 4px; }
+
+.food-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.food-act {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px;
+  padding: 8px 2px; border: 0; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-sm);
+  color: var(--text); font-size: .75rem; font-weight: 600; text-align: center; line-height: 1.15;
+}
+.food-act .icon { width: 22px; height: 22px; color: var(--accent-text); }
+.food-act span { overflow-wrap: anywhere; }
+
+.meal-sum { font-size: 1rem; font-weight: 700; white-space: nowrap; }
+.meal-card .card-title { align-items: baseline; }
+.list.flat { box-shadow: none; background: transparent; margin: 0; border-radius: 0; }
+.list.flat .row { padding-left: 0; padding-right: 0; }
+.list.flat .row + .row::before { left: 0; }
+.meal-bg { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
+.meal-bg > span { flex: 1; min-width: 0; }
+.meal-bg > .icon { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.meal-bg .info-btn { margin: -10px -6px -10px 0; flex: none; }
+.meal-foot { display: flex; justify-content: flex-end; }
+.tag { display: inline-block; font-size: .6875rem; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); vertical-align: 1px; }
+
+.search-box { position: relative; }
+.search-box > .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--text-2); pointer-events: none; }
+.search-box .input { padding-left: 38px; }
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.chip-row .chip { gap: 6px; }
+.chip-row .chip .icon { width: 16px; height: 16px; }
+.off-box { margin-top: 14px; }
+.live-box { background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; margin: 8px 0; }
+.live-box p { margin: 0; }
+.live-box p + p { margin-top: 4px; }
+.nutri-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.portion-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 110px) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.net-item { flex-wrap: wrap; }
+.net-g { width: 112px; flex: none; }
+.input-row { display: flex; gap: 8px; }
+.input-row .input { flex: 1; min-width: 0; }
+.input-row .btn { flex: none; }
+.btn.small { min-height: var(--tap); padding: 0 12px; flex: none; font-size: .875rem; }
+
+.scan-view { position: relative; border-radius: var(--r-md); overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-frame { position: absolute; left: 10%; right: 10%; top: 30%; bottom: 30%; border: 3px solid rgba(255, 255, 255, .9); border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); }
+.scan-status { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; color: #fff; text-shadow: 0 1px 3px #000; font-weight: 600; text-align: center; }
+.scan-torch { position: absolute; top: 8px; right: 8px; background: rgba(0, 0, 0, .45); color: #fff; }
+@media (max-width: 359px) {
+  .food-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .food-act { font-size: .6875rem; }
+  .nutri-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portion-row { grid-template-columns: minmax(0, 1fr) 92px auto; }
+}

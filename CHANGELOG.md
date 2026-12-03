@@ -2,6 +2,25 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.3.0 – 03.12.2026 · Etappe 3: Ernährung
+- Tab Ernährung: Tag vor/zurück, Tagessumme (KH groß, kcal, Eiweiß, Fett, Ballaststoffe, Zucker) gegen eigene Ziele;
+  unbekannte Werte werden als „Mindestwert“ gekennzeichnet; Mahlzeiten (Frühstück … Spät) mit Blutzucker davor
+  (≤ 60 min) und höchstem Wert in 3 Std. danach, nur beschreibend.
+- Lebensmittel/Gerichte je 100 g (kcal, KH, Zucker, Eiweiß, Fett, Ballaststoffe), bis 12 Portionen, Suche nach
+  Name/Marke (Umlaute egal), oft genutzte zuerst; Bearbeiten ändert frühere Einträge nicht.
+- Barcode-Scanner: ZXing lokal bzw. BarcodeDetector, Rückkamera, Dauer-Autofokus/leichter Zoom, Makro-Kamera auf
+  dem iPhone Pro, Licht; Kamera stoppt bei Treffer, Schließen und Wechsel in den Hintergrund; Nummer von Hand.
+- Open Food Facts nur auf Tipp („Online suchen“ / Barcode), Hinweis was gesendet wird; Werte inkl. Zucker,
+  Portionen „Portion“ und „Packung“; Prüf-Dialog vor dem Sichern; fehlende Werte leer.
+- Eintragen in Gramm oder Portionen mit Live-Vorschau „danach heute: … g KH / … kcal“; Schnell eintragen (Werte je
+  Portion, gleiche Formel), Vortag übernehmen (mit Rückgängig), Mahlzeiten-Vorlagen.
+- Netto-Analyse (Zutaten roh, Endgewicht → je 100 g; Entwurf in drafts.netAnalysis gesichert).
+- Restbudget: Mengen eigener Lebensmittel, die weder offene kcal noch offene KH überschreiten.
+- Ziele (kcal, Eiweiß, KH, Fett, Ballaststoffe) ab Datum, optional eigene Werte für Trainingstage.
+- Statistik: „Rund um Mahlzeiten“. Unterzuckerungen zeigen KH der 4 Std. davor.
+- Fix: Neu gezeichnete Formulare behalten Getipptes auch in Feldern ohne Fokus.
+- Code: gemeinsamer Kern (core.js), Ernährungslogik (nutrition.js), Scanner (scanner.js), Ansicht (view-food.js).
+
 ## 0.2.0 – 03.12.2026 · Etappe 2: Heute & Blutzucker
 - Heute: Blutzucker eintragen (Wert, Datum, Uhrzeit, Situation, Notiz; ungewöhnliche Werte werden nachgefragt),
   bearbeiten und löschen; Tageskurve 0–24 Uhr mit Zielband, Unterzucker-Linie und Markierungen (Essen, Training,

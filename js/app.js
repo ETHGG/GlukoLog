@@ -9,7 +9,7 @@ import {
   CHANGELOG, STORE_LABELS, RECORD_STORES, LIMITS, DAY_MS
 } from './constants.js';
 import {
-  $, html, raw, icon, patch, cls, todayIso, fmtDate, fmtNum, fmtInt, parseNum, parseIntDe, numToInput, plural, haptic,
+  $, html, raw, icon, patch, todayIso, fmtDate, fmtNum, fmtInt, parseNum, parseIntDe, numToInput, plural, haptic,
   addDays, isoTimeToTs, tsToIso, fmtTime, parseTime, dayStartTs, isValidIso, uid, pad2
 } from './utils.js';
 import { Storage } from './storage.js';
@@ -21,38 +21,16 @@ import {
 } from './glucose.js';
 import { parseGlucoseCsv, dedupeAgainst } from './csv.js';
 import { dayCurveSvg, dayCurveSummary, tirBarSvg, profileSvg } from './charts.js';
+import { normFoodList, normEntryList, normGoalList, normTemplateList, valuesFor, sumEntries } from './nutrition.js';
+import { viewFood, foodDayKv, mealReactionCard } from './view-food.js';
+import {
+  S, Actions, render, setRenderer, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, navRow, updateDaily, nowTime, dayLabel
+} from './core.js';
 import {
   openSheet, closeSheet, closeAllSheets, refreshSheet, topSheet, confirmDialog, toast,
   makeFile, canShareFile, shareFile, downloadBlob, readFileText, infoButton, switchHtml
 } from './ui.js';
 
-/* ---------- Zustand ---------- */
-const S = {
-  ready: false,
-  tab: 'today',
-  sub: null,              // Unterseite im Tab „Mehr“: 'settings' | 'data'
-  settings: normSettings(null),
-  lastBackupAt: null,
-  seenChangelog: null,
-  snapshot: null,         // { takenAt, fromBuild, toBuild, counts }
-  counts: {},
-  updateReady: false,
-  swReg: null,
-  importPreview: null,    // Ergebnis von parseBackup, solange das Lade-Sheet offen ist
-  day: todayIso(),        // angezeigter Tag auf „Heute“
-  kpiDays: 14,            // Zeitraum der Kennzahlen
-  showAllValues: false,
-  glucose: [],            // alle Blutzuckerwerte, nach Zeit sortiert
-  vitals: [],
-  medlog: [],
-  daily: new Map(),
-  sessions: [],
-  nutriLog: [],
-  labValues: [],
-  hasDemo: false,
-  csv: null               // Zustand des CSV-Imports
-};
-const Actions = {};
 
 /* ---------- Farbschema ---------- */
 function applyTheme() {
@@ -71,7 +49,11 @@ async function loadAll() {
   S.seenChangelog = meta.seenChangelog || null;
   S.snapshot = meta.preUpdateSnapshot ? snapshotInfo(meta.preUpdateSnapshot) : null;
   if (!meta.settings) await Storage.setMeta('settings', S.settings);
-  S.nutriLog = Array.isArray(meta.nutriLog) ? meta.nutriLog : [];
+  S.nutriLog = normEntryList(meta.nutriLog);
+  S.nutriFoods = normFoodList(meta.nutriFoods);
+  S.nutriGoals = normGoalList(meta.nutriGoals);
+  S.nutriTemplates = normTemplateList(meta.nutriTemplates);
+  S.drafts = meta.drafts || null;
   S.labValues = Array.isArray(meta.labValues) ? meta.labValues : [];
   await loadRecords();
   await refreshCounts(meta);
@@ -137,7 +119,7 @@ function renderTopbar() {
   }
 }
 
-function render() {
+function renderView() {
   if (!S.ready) return;
   renderTopbar();
   const view = $('#view');
@@ -145,17 +127,16 @@ function render() {
   if (S.tab === 'more' && S.sub === 'settings') out = viewSettings();
   else if (S.tab === 'more' && S.sub === 'data') out = viewData();
   else if (S.tab === 'today') out = viewToday();
-  else if (S.tab === 'food') out = viewPlaceholder('food');
+  else if (S.tab === 'food') out = moduleOn(S.settings, 'nutrition') ? viewFood() : viewPlaceholder('food');
   else if (S.tab === 'training') out = viewPlaceholder('training');
   else if (S.tab === 'stats') out = viewStats();
   else out = viewMore();
   patch(view, out);
   const fab = $('#fab');
-  if (fab) fab.hidden = !(S.tab === 'today' || S.tab === 'stats');
+  if (fab) fab.hidden = !(S.tab === 'today' || S.tab === 'stats' || S.tab === 'food');
 }
 
 /* ---------- Gemeinsame Teile ---------- */
-const pageHead = (title, sub = '') => html`<h1 class="page-title">${title}</h1>${sub ? html`<p class="page-sub">${sub}</p>` : html`<div style="height:12px"></div>`}`;
 
 function updateBanner() {
   if (!S.updateReady) return '';
@@ -171,7 +152,6 @@ function backupReminder() {
 
 
 /* ---------- Heute ---------- */
-const dayLabel = (iso) => (iso === todayIso() ? 'Heute' : iso === addDays(todayIso(), -1) ? 'Gestern' : fmtDate(iso, 'day'));
 
 function hypoBanner(reading) {
   const st = S.settings;
@@ -206,8 +186,7 @@ function dayMarkers(iso) {
   }
   return out.sort((a, b) => a.ts - b.ts);
 }
-const entryCarbs = (e) => ((Number(e.grams) || 0) / 100) * (Number(e.per100 && e.per100.carbs) || 0);
-const entryKcal = (e) => ((Number(e.grams) || 0) / 100) * (Number(e.per100 && e.per100.kcal) || 0);
+const entryCarbs = (e) => valuesFor(e.per100, e.grams).carbs || 0;
 
 function viewToday() {
   const st = S.settings;
@@ -222,7 +201,7 @@ function viewToday() {
   const dayStats = glucoseStats(dayReadings, dayStartTs(iso), dayStartTs(addDays(iso, 1)) - 1, st);
   const hypos = hypoEvents(dayReadings, st.hypoLimit);
   const daily = S.daily.get(iso) || {};
-  const food = S.nutriLog.filter((e) => e.date === iso);
+  const food = foodDayKv(iso);
   const vit = S.vitals.filter((v) => tsToIso(v.ts) === iso).sort((a, b) => a.ts - b.ts);
   return html`
     <div class="today-head" data-key="today-head">
@@ -267,7 +246,7 @@ function viewToday() {
           <div class="kv-item"><div class="kv-label">${dayStats.basis === 'sensor' ? 'Zeit im Zielbereich' : 'Im Zielbereich'} ${infoBtn('tir')}</div><div class="kv-value">${dayStats.n ? `${fmtNum(dayStats.tir, 0)} %` : '–'}</div><div class="kv-sub">${dayStats.n ? (dayStats.basis === 'sensor' ? 'der Sensorzeit' : `von ${dayStats.n} ${dayStats.n === 1 ? 'Messung' : 'Messungen'}`) : 'keine Werte'}</div></div>
           <div class="kv-item"><div class="kv-label">Mittelwert ${infoBtn('mean')}</div><div class="kv-value">${dayStats.n ? fmtGlucose(dayStats.mean, unit) : '–'}</div><div class="kv-sub">${unitLabel(unit)}</div></div>
           <div class="kv-item"><div class="kv-label">Unterzuckerungen</div><div class="kv-value">${fmtInt(hypos.length)}</div><div class="kv-sub">unter ${fmtGlucose(st.hypoLimit, unit, true)}</div></div>` : ''}
-        ${moduleOn(st, 'nutrition') ? html`<div class="kv-item"><div class="kv-label">Kohlenhydrate</div><div class="kv-value">${food.length ? `${fmtInt(food.reduce((a, e) => a + entryCarbs(e), 0))} g` : '–'}</div><div class="kv-sub">${food.length ? `${fmtInt(food.reduce((a, e) => a + entryKcal(e), 0))} kcal` : 'noch nichts eingetragen'}</div></div>` : ''}
+        ${moduleOn(st, 'nutrition') ? html`<div class="kv-item"><div class="kv-label">Kohlenhydrate</div><div class="kv-value">${food.n ? `${fmtInt(food.carbs)} g` : '–'}</div><div class="kv-sub">${food.n ? `${fmtInt(food.kcal)} kcal${food.goalCarbs ? ` · Ziel ${fmtInt(food.goalCarbs)} g KH` : ''}` : 'noch nichts eingetragen'}</div></div>` : ''}
         ${moduleOn(st, 'water') ? html`<div class="kv-item"><div class="kv-label">Wasser</div><div class="kv-value">${fmtInt(daily.waterMl || 0)} ml</div><div class="kv-sub">${st.waterGoalMl ? `Ziel ${fmtInt(st.waterGoalMl)} ml` : ''}</div>
           <div class="mini-btns"><button type="button" class="chip" data-act="water-add" data-ml="250">+250</button><button type="button" class="chip" data-act="water-add" data-ml="500">+500</button></div></div>` : ''}
         ${moduleOn(st, 'activity') ? html`<div class="kv-item"><div class="kv-label">Schritte</div><div class="kv-value">${daily.steps ? fmtInt(daily.steps) : '–'}</div><div class="kv-sub">${st.stepsGoal ? `Ziel ${fmtInt(st.stepsGoal)}` : ''}</div></div>` : ''}
@@ -359,6 +338,7 @@ function viewStats() {
       ${hypos.length ? html`<div class="value-list">${hypos.slice().reverse().slice(0, 20).map((e) => html`<div class="row" data-key="h-${e.start}"><span class="row-main"><span class="row-title">${fmtDate(tsToIso(e.start), 'day')} · ${fmtTime(e.start)} Uhr</span><span class="row-sub">tiefster Wert ${fmtGlucose(e.min, st.glucoseUnit, true)}${e.n > 1 ? ` · ${e.n} Werte bis ${fmtTime(e.end)}` : ''}</span><span class="row-sub">${hypoContext(e.start)}</span></span></div>`)}</div>`
         : html`<p class="muted">Keine Werte unter ${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)} im Zeitraum.</p>`}
     </section>
+    ${moduleOn(st, 'nutrition') ? mealReactionCard(from, to) : ''}
     <p class="disclaimer">${NOT_MEDICAL}</p>`;
 }
 
@@ -367,7 +347,7 @@ function hypoContext(ts) {
   const from = ts - 4 * 3600000;
   const parts = [];
   const meals = S.nutriLog.filter((e) => { const t = isoTimeToTs(e.date, e.time || '12:00'); return t >= from && t <= ts; });
-  if (meals.length) parts.push(`davor gegessen: ${fmtInt(meals.reduce((a, e) => a + entryCarbs(e), 0))} g KH`);
+  if (meals.length) parts.push(`davor gegessen: ${fmtInt(sumEntries(meals).totals.carbs)} g KH`);
   const sess = S.sessions.filter((x) => !x.isRestDay && x.timestamp >= from && x.timestamp <= ts);
   if (sess.length) parts.push('Training davor');
   const meds = S.medlog.filter((m) => m.ts >= from && m.ts <= ts);
@@ -400,7 +380,7 @@ Actions.quick = () => {
   const st = S.settings;
   const tiles = [
     { mod: 'glucose', act: 'glucose-new', iconName: 'drop', label: 'Blutzucker', color: '#ff3b30' },
-    { mod: 'nutrition', act: 'food-quick', iconName: 'food', label: 'Essen', color: '#34c759', later: 'Etappe 3' },
+    { mod: 'nutrition', act: 'food-search', iconName: 'food', label: 'Essen', color: '#34c759' },
     { mod: 'meds', act: 'med-quick', iconName: 'pill', label: 'Medikament', color: '#ff2d55', later: 'Etappe 5' },
     { mod: 'bp', act: 'bp-new', iconName: 'heart', label: 'Blutdruck', color: '#af52de' },
     { mod: 'mood', act: 'mood-new', iconName: 'smile', label: 'Stimmung', color: '#ff9500' }
@@ -418,7 +398,6 @@ Actions.quick = () => {
 Actions.later = (el) => toast(`Kommt mit ${el.dataset.later}.`);
 
 /* ---------- Blutzucker eintragen / bearbeiten ---------- */
-const nowTime = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 
 function openGlucoseSheet(rec = null) {
   const st = S.settings;
@@ -451,7 +430,6 @@ function guessContext() {
 }
 Actions['glucose-new'] = () => { closeSheetIf('quick'); openGlucoseSheet(null); };
 Actions['glucose-edit'] = (el) => { const r = S.glucose.find((x) => x.id === el.dataset.id); if (r) openGlucoseSheet(r); };
-function closeSheetIf(id) { const t = topSheet(); if (t && t.id === id) closeSheet(t); }
 
 Actions['glucose-save'] = async (el) => {
   const sheet = topSheet().el;
@@ -493,14 +471,6 @@ Actions['glucose-delete'] = async (el) => {
   toast('Wert gelöscht');
 };
 
-/* ---------- Tageswerte (Wasser, Stimmung) ---------- */
-async function updateDaily(date, patchObj) {
-  const cur = S.daily.get(date) || { date };
-  const next = { ...cur, ...patchObj };
-  await Storage.put('daily', next);
-  S.daily.set(date, next);
-  return next;
-}
 Actions['water-add'] = async (el) => {
   const ml = Number(el.dataset.ml) || 0;
   const date = S.tab === 'today' && !el.dataset.close ? S.day : todayIso();
@@ -667,11 +637,7 @@ Actions['csv-file'] = async (el, ev) => {
   try { csvAnalyse(await readFileText(el.files[0])); } catch (_) { S.csv = { error: 'Die Datei konnte nicht gelesen werden.' }; refreshSheet('csv'); }
 };
 Actions['csv-reset'] = () => { S.csv = null; refreshSheet('csv'); };
-const basePick = Actions.pick;
-Actions.pick = (el) => {
-  basePick(el);
-  if (el.dataset.name === 'csvOrder' && S.csv && S.csv.text) csvAnalyse(S.csv.text, el.dataset.value);
-};
+Form.hooks.csvOrder = (value) => { if (S.csv && S.csv.text) csvAnalyse(S.csv.text, value); };
 Actions['csv-apply'] = async () => {
   const c = S.csv;
   if (!c || !c.fresh.length) return;
@@ -701,15 +667,6 @@ Actions['toggle-demo'] = async (el) => {
 };
 
 /* ---------- Mehr ---------- */
-function navRow({ act, iconName, title, sub = '', value = '', data = {}, color = null, danger = false }) {
-  const attrs = Object.entries(data).map(([k, v]) => raw(` data-${k}="${String(v).replace(/"/g, '&quot;')}"`));
-  return html`<button type="button" class="${cls('row', danger && 'danger')}" data-act="${act}"${attrs}>
-    <span class="row-icon" ${color ? raw(`style="background:${color}"`) : ''}>${icon(iconName)}</span>
-    <span class="row-main"><span class="row-title">${title}</span>${sub ? html`<span class="row-sub">${sub}</span>` : ''}</span>
-    ${value ? html`<span class="row-value">${value}</span>` : ''}
-    ${icon('chev', 'chev')}
-  </button>`;
-}
 
 function viewMore() {
   const unseen = S.seenChangelog !== APP_VERSION;
@@ -845,20 +802,6 @@ function viewData() {
     <p class="disclaimer">${NOT_MEDICAL}</p>`;
 }
 
-/* ---------- Formular-Hilfen ---------- */
-const fieldVal = (sheetEl, name) => {
-  const el = sheetEl.querySelector(`[name="${name}"]`);
-  return el ? el.value : '';
-};
-const chipGroup = (name, value, options) => html`<div class="chips" role="group">${options.map((o) => html`<button type="button" class="chip" data-act="pick" data-name="${name}" data-value="${o.value}" aria-pressed="${String(String(value) === String(o.value))}">${o.label}</button>`)}</div>`;
-
-/** Einfacher Formular-Zustand für Sheets: Auswahl-Chips setzen Werte, Textfelder bleiben im DOM. */
-const Form = { values: {} };
-Actions.pick = (el) => {
-  Form.values[el.dataset.name] = el.dataset.value;
-  for (const b of el.parentElement.querySelectorAll('[data-act="pick"]')) b.setAttribute('aria-pressed', String(b === el));
-  haptic();
-};
 
 const sourceOptions = [
   { value: 'default', label: 'Allgemeine Vorgabe' },
@@ -891,13 +834,6 @@ Actions['open-profile'] = () => {
   return entry;
 };
 
-function showFormError(msg) {
-  const el = topSheet()?.el.querySelector('[data-error]');
-  if (!el) { toast(msg); return; }
-  el.textContent = msg;
-  el.hidden = false;
-  haptic('warn');
-}
 
 Actions['save-profile'] = async () => {
   const el = topSheet().el;
@@ -1077,6 +1013,13 @@ const INFO = {
     text: [
       'Nur bei Sensordaten: Änderung gegenüber dem Wert vor 10–20 Minuten, umgerechnet auf mg/dL pro Minute. → unter 1 · ↗/↘ 1–2 · ↑/↓ 2–3 · ⇈/⇊ über 3 mg/dL pro Minute.',
       'Rechnet nur rückwärts und sagt nichts über den weiteren Verlauf voraus.'
+    ]
+  },
+  meal: {
+    title: 'Blutzucker rund um Mahlzeiten',
+    text: [
+      'Davor: dein letzter Blutzuckerwert bis 60 Minuten vor dem ersten Eintrag der Mahlzeit. Danach: der höchste Wert in den 3 Stunden nach diesem Zeitpunkt. Die Differenz ist einfach „höchster danach minus davor“.',
+      'Nur beschreibend – hängt stark davon ab, wann gemessen wurde. Mit Sensordaten ist der Höchstwert genauer als mit einzelnen Messungen.'
     ]
   },
   hba1c: {
@@ -1358,6 +1301,14 @@ function onEvent(ev) {
   Promise.resolve(fn(el, ev)).catch((e) => { console.error(e); toast('Da ist etwas schiefgelaufen. Bitte noch einmal versuchen.'); });
 }
 
+/** Live-Eingaben (Suche, Mengen-Vorschau): data-input → Actions[…]. */
+function onInput(ev) {
+  const el = ev.target.closest('[data-input]');
+  if (!el) return;
+  const fn = Actions[el.dataset.input];
+  if (fn) Promise.resolve(fn(el, ev)).catch((e) => console.error(e));
+}
+
 function onScroll() {
   const tb = $('#topbar');
   if (tb) tb.classList.toggle('scrolled', window.scrollY > 40);
@@ -1377,8 +1328,10 @@ async function boot() {
   }
   if (meta.appBuild !== APP_BUILD) await Storage.setMeta('appBuild', APP_BUILD);
   S.ready = true;
+  setRenderer(renderView);
   document.addEventListener('click', onEvent);
   document.addEventListener('change', onEvent);
+  document.addEventListener('input', onInput);
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && topSheet()) closeSheet(); });
   render();

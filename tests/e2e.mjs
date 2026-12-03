@@ -39,7 +39,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}/`;
 
-const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox'] });
+const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const results = [];
 
 async function check(name, fn, ctxOptions = {}) {
@@ -523,6 +523,349 @@ for (const width of [320, 440]) {
       assert.deepEqual(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('glucose')).map((r) => r.id)), ['mine']);
     }, { width, scheme, clock: NOON });
   }
+}
+
+
+/* ---------- Etappe 3: Ernährung ---------- */
+const OFF_PRODUCT = { status: 1, product: { code: '4000000000017', product_name_de: 'Knuspermüsli <b>fett</b>', brands: 'Hofgut, Andere', serving_quantity: 50, product_quantity: 750,
+  nutriments: { 'energy-kcal_100g': 420, carbohydrates_100g: 62.5, sugars_100g: 18, proteins_100g: 9, fat_100g: 14 } } };
+const OFF_SEARCH = { products: [OFF_PRODUCT.product, { code: '4000000000024', product_name: 'Haferflocken zart', brands: 'Mühle', nutriments: { 'energy-kcal_100g': 372, carbohydrates_100g: 58.7, sugars_100g: 0.7, proteins_100g: 13.5, fat_100g: 7, fiber_100g: 10 } }, { code: '1', product_name: '', nutriments: {} }] };
+async function offMock(page, log = []) {
+  await page.route(/openfoodfacts\.org/, (r) => {
+    const url = r.request().url();
+    log.push(url);
+    if (url.includes('/api/v2/product/4000000000017')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OFF_PRODUCT) });
+    if (url.includes('/api/v2/product/')) return r.fulfill({ status: 404, contentType: 'application/json', body: '{"status":0}' });
+    if (url.includes('search.pl')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OFF_SEARCH) });
+    return r.fulfill({ status: 404, body: '' });
+  });
+  return log;
+}
+const seedFoods = async (page) => {
+  await page.evaluate(async () => {
+    const { Storage } = window.__GLUKOLOG__;
+    await Storage.setMeta('nutriFoods', [
+      { id: 'reis', name: 'Reis gekocht', per100: { kcal: 130, carbs: 28, sugar: 0.1, protein: 2.7, fat: 0.3, fiber: 0.4 }, portions: [] },
+      { id: 'linsen', name: 'Linsen roh', per100: { kcal: 340, carbs: 48, sugar: null, protein: 24, fat: 1.5, fiber: 11 }, portions: [] },
+      { id: 'quark', name: 'Magerquark', per100: { kcal: 67, carbs: 4, sugar: 4, protein: 12, fat: 0.2, fiber: 0 }, portions: [{ id: 'p1', label: 'Becher', grams: 250 }] }
+    ]);
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+};
+const live = (page) => page.textContent('.sheet.open .live-box');
+
+await check('Ernährung: Lebensmittel anlegen (maskiert), in Portionen und Gramm eintragen, bearbeiten, löschen mit Rückgängig', async (page) => {
+  await open(page);
+  await tab(page, 'food');
+  await layoutChecks(page, 'Ernährung leer');
+  await page.click('.food-act[data-act="food-search"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="q"]', 'Hafer<i>x</i>');
+  await page.waitForTimeout(200);
+  await page.click('.sheet.open [data-act="food-new"]');
+  await page.waitForTimeout(350);
+  await layoutChecks(page, 'Lebensmittel-Editor');
+  assert.equal(await page.inputValue('.sheet.open [name="name"]'), 'Hafer<i>x</i>');
+  await page.fill('.sheet.open [name="n-kcal"]', '370');
+  await page.fill('.sheet.open [name="n-carbs"]', '58,7');
+  await page.fill('.sheet.open [name="n-protein"]', '13,5');
+  await page.click('.sheet.open [data-act="portion-add"]');
+  await page.fill('.sheet.open .portion-row input >> nth=0', 'Portion');
+  await page.fill('.sheet.open .portion-row input >> nth=1', '40');
+  await sheetBtn(page, 'Sichern & eintragen').click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.sheet.open [data-name="amtUnit"][aria-pressed="true"]').textContent(), 'Portion (40 g)');
+  assert.ok((await live(page)).includes('23,5 g KH'), 'eine Portion = 40 g');
+  await page.click('.sheet.open [data-name="amtUnit"][data-value="g"]');
+  await page.fill('.sheet.open [name="amount"]', '60');
+  await page.waitForTimeout(150);
+  assert.ok((await live(page)).includes('35,2 g KH'));
+  assert.ok((await live(page)).includes('Danach heute: 35,2 g KH'));
+  await page.fill('.sheet.open [name="time"]', '08:15');
+  await sheetBtn(page, 'Eintragen').click();
+  await page.waitForTimeout(400);
+  const card = await page.textContent('[data-key="meal-breakfast"]');
+  assert.ok(card.includes('Hafer<i>x</i>') && card.includes('35,2 g'));
+  assert.equal(await page.locator('[data-key="meal-breakfast"] i').count(), 0);
+  assert.ok((await page.textContent('[data-key="food-sum"]')).includes('Zucker: bei 1 Eintrag unbekannt'));
+  await layoutChecks(page, 'Ernährung mit Eintrag');
+  // Heute zeigt KH
+  await tab(page, 'today');
+  assert.ok((await page.textContent('[data-key="today-card"]')).includes('35 g'));
+  assert.equal(await page.locator('.day-curve .marker.meal').count(), 1);
+  // Bearbeiten: Lebensmittel später ändern ändert alten Eintrag nicht
+  await tab(page, 'food');
+  await page.click('.food-act[data-act="food-library"]');
+  await page.waitForTimeout(350);
+  await page.click('.sheet.open [data-act="food-open"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="n-carbs"]', '10');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(300);
+  await closeSheets(page);
+  assert.ok((await page.textContent('[data-key="meal-breakfast"]')).includes('35,2 g'));
+  await page.click('[data-act="food-entry-edit"]');
+  await page.waitForTimeout(350);
+  assert.equal(await page.inputValue('.sheet.open [name="amount"]'), '60');
+  await page.fill('.sheet.open [name="amount"]', '100');
+  await page.waitForTimeout(150);
+  assert.ok((await live(page)).includes('Danach heute: 58,7 g KH'), 'Bearbeiten zählt den alten Wert nicht doppelt');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(350);
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await tab(page, 'food');
+  assert.ok((await page.textContent('[data-key="food-sum"]')).includes('58,7'));
+  await page.click('[data-act="food-entry-edit"]');
+  await page.waitForTimeout(350);
+  await sheetBtn(page, 'Löschen').click();
+  await page.waitForTimeout(200);
+  await page.locator('.sheet.open').last().locator('[data-choice]', { hasText: 'Löschen' }).click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('[data-act="food-entry-edit"]').count(), 0);
+  await page.click('.toast button');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('[data-act="food-entry-edit"]').count(), 1);
+}, { clock: NOON });
+
+await check('Ernährung: Ziele (Tausenderpunkt), Restbudget, Schnell-Eintrag, Vortag, Vorlage', async (page) => {
+  await open(page);
+  await seedFoods(page);
+  await tab(page, 'food');
+  await page.click('[data-act="food-goals"]');
+  await page.waitForTimeout(350);
+  await layoutChecks(page, 'Ziele-Sheet');
+  await page.fill('.sheet.open [name="r-kcal"]', '2.400');
+  await page.fill('.sheet.open [name="r-carbs"]', '180');
+  await page.fill('.sheet.open [name="r-protein"]', '120');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(350);
+  const sum = await page.textContent('[data-key="food-sum"]');
+  assert.ok(sum.includes('/ 2.400') && sum.includes('/ 180'));
+  // Schnell-Eintrag gestern
+  await page.click('[data-act="food-day"][data-step="-1"]');
+  await page.click('.food-act[data-act="food-quick-entry"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="n-carbs"]', '45');
+  await page.fill('.sheet.open [name="n-kcal"]', '1.200');
+  await page.fill('.sheet.open [name="time"]', '12:30');
+  await sheetBtn(page, 'Eintragen').click();
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => window.__GLUKOLOG__.S.nutriLog[0].date), '2026-12-02');
+  assert.ok((await page.textContent('[data-key="meal-lunch"]')).includes('Schnell-Eintrag'));
+  await page.click('[data-act="food-day"][data-step="0"]');
+  await page.click('.food-act[data-act="food-copy-day"]');
+  await page.waitForTimeout(250);
+  await page.locator('.sheet.open').last().locator('[data-choice]', { hasText: 'Übernehmen' }).click();
+  await page.waitForTimeout(400);
+  assert.ok((await page.textContent('[data-key="food-sum"]')).includes('45'));
+  assert.equal(await page.evaluate(() => window.__GLUKOLOG__.S.nutriLog.filter((e) => e.date === '2026-12-03').length), 1);
+  // Vorlage aus Mahlzeit, dann anwenden
+  await page.click('[data-key="meal-lunch"] [data-act="tpl-from-meal"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="name"]', 'Mittag <script>');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(350);
+  await page.click('.food-act[data-act="food-templates"]');
+  await page.waitForTimeout(350);
+  assert.ok((await page.textContent('.sheet.open')).includes('Mittag <script>'));
+  await page.fill('.sheet.open [name="time"]', '13:00');
+  await sheetBtn(page, 'Eintragen').click();
+  await page.waitForTimeout(400);
+  assert.ok((await page.textContent('[data-key="food-sum"]')).includes('90'));
+  // Restbudget: kcal 2400 − 2400 = 0 → nichts; KH 180 − 90 → Mengen begrenzt
+  await page.click('[data-act="food-goals"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="r-kcal"]', '3000');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(350);
+  await page.click('.food-act[data-act="food-match"]');
+  await page.waitForTimeout(350);
+  await layoutChecks(page, 'Restbudget');
+  const items = await page.evaluate(() => [...document.querySelectorAll('.sheet.open [data-act="match-take"]')].map((b) => ({ id: b.dataset.id, g: Number(b.dataset.grams) })));
+  assert.ok(items.length >= 2);
+  const foods = { reis: 28, linsen: 48, quark: 4 };
+  for (const it of items) assert.ok(it.g / 100 * foods[it.id] <= 90 + 1e-6, `${it.id} überschreitet KH nicht`);
+  assert.ok(!/gesund|empfehl|Vorschlag/i.test((await page.textContent('.sheet.open')).replace('Keine Empfehlung', '')));
+  await page.click('.sheet.open [data-act="match-take"] >> nth=0');
+  await page.waitForTimeout(400);
+  assert.ok((await live(page)).includes('Danach heute'));
+}, { clock: NOON });
+
+await check('Netto-Analyse: Zutaten roh, Endgewicht, Entwurf bleibt, Gericht eintragen', async (page) => {
+  await open(page);
+  await seedFoods(page);
+  await tab(page, 'food');
+  await page.click('.food-act[data-act="net-open"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="name"]', 'Linsencurry');
+  await page.click('.sheet.open [data-act="net-add"]');
+  await page.waitForTimeout(350);
+  await page.click('.sheet.open [data-act="food-pick"][data-id="linsen"]');
+  await page.waitForTimeout(450);
+  await page.fill('.sheet.open [data-input="net-grams"]', '200');
+  await page.waitForTimeout(500);
+  // Schließen und wieder öffnen → Entwurf
+  await closeSheets(page);
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await tab(page, 'food');
+  await page.click('.food-act[data-act="net-open"]');
+  await page.waitForTimeout(350);
+  assert.ok((await page.textContent('.sheet.open')).includes('fortgesetzt'));
+  assert.equal(await page.inputValue('.sheet.open [name="name"]'), 'Linsencurry');
+  await page.click('.sheet.open [data-act="net-add"]');
+  await page.waitForTimeout(350);
+  await page.click('.sheet.open [data-act="food-pick"][data-id="reis"]');
+  await page.waitForTimeout(450);
+  await page.fill('.sheet.open [data-input="net-grams"] >> nth=1', '300');
+  await page.fill('.sheet.open [name="net"]', '800');
+  await page.waitForTimeout(150);
+  await layoutChecks(page, 'Netto-Analyse');
+  // (200×48 + 300×28) / 800 = 22,5 g KH je 100 g; Zucker unbekannt (Linsen)
+  const res = await page.textContent('.sheet.open [data-key="net-result"]');
+  assert.ok(res.includes('KH 22,5 g'), res);
+  assert.ok(res.includes('Zucker –'));
+  await sheetBtn(page, 'Sichern & eintragen').click();
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator('.sheet.open [data-name="amtUnit"][aria-pressed="true"]').textContent(), 'Ganzes Gericht (800 g)');
+  await page.click('.sheet.open [data-name="amtUnit"][data-value="g"]');
+  await page.fill('.sheet.open [name="amount"]', '400');
+  await page.waitForTimeout(150);
+  assert.ok((await live(page)).includes('90 g KH'));
+  await sheetBtn(page, 'Eintragen').click();
+  await page.waitForTimeout(400);
+  const meta = await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getMeta('drafts')) || {});
+  assert.equal(meta.netAnalysis, undefined, 'Entwurf nach dem Sichern gelöscht');
+}, { clock: NOON });
+
+await check('Scanner: Kamera geht beim Schließen aus; Nummer eintippen → Open Food Facts → prüfen → eintragen', async (page, ctx) => {
+  await ctx.grantPermissions(['camera']);
+  const log = await offMock(page);
+  await open(page);
+  await tab(page, 'food');
+  await page.click('.food-act[data-act="food-scan"]');
+  await page.waitForFunction(() => { const v = document.querySelector('.scan-video'); return v && v.srcObject && v.srcObject.getTracks().length > 0; }, null, { timeout: 8000 });
+  await page.evaluate(() => { window.__tracks = document.querySelector('.scan-video').srcObject.getTracks(); });
+  await layoutChecks(page, 'Scanner');
+  await closeSheets(page);
+  assert.deepEqual(await page.evaluate(() => window.__tracks.map((t) => t.readyState)), ['ended']);
+  // erneut öffnen, Nummer eintippen
+  await page.click('.food-act[data-act="food-scan"]');
+  await page.waitForFunction(() => { const v = document.querySelector('.scan-video'); return v && v.srcObject; }, null, { timeout: 8000 });
+  await page.evaluate(() => { window.__tracks = document.querySelector('.scan-video').srcObject.getTracks(); });
+  await page.fill('.sheet.open [name="code"]', '123');
+  await sheetBtn(page, 'Suchen').click();
+  assert.equal(await page.locator('.sheet.open[data-sheet="scanner"]').count(), 1, 'zu kurze Nummer bleibt im Scanner');
+  await page.fill('.sheet.open [name="code"]', '4000000000017');
+  await sheetBtn(page, 'Suchen').click();
+  await page.waitForSelector('.sheet.open[data-sheet="food-edit"]');
+  assert.deepEqual(await page.evaluate(() => window.__tracks.map((t) => t.readyState)), ['ended']);
+  assert.ok(log.some((u) => u.includes('/api/v2/product/4000000000017.json')));
+  assert.ok(log.every((u) => !/erik|glukolog|mgdl|kg/i.test(u.split('?')[0])));
+  const t = await page.textContent('.sheet.open');
+  assert.ok(t.includes('Werte von Open Food Facts'));
+  assert.equal(await page.inputValue('.sheet.open [name="name"]'), 'Knuspermüsli <b>fett</b>');
+  assert.equal(await page.inputValue('.sheet.open [name="brand"]'), 'Hofgut');
+  assert.equal(await page.inputValue('.sheet.open [name="n-sugar"]'), '18');
+  assert.equal(await page.inputValue('.sheet.open [name="n-fiber"]'), '', 'fehlender Wert bleibt leer');
+  await sheetBtn(page, 'Sichern & eintragen').click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.sheet.open [data-name="amtUnit"][aria-pressed="true"]').textContent(), 'Portion (50 g)');
+  assert.ok((await live(page)).includes('31,3 g KH'));
+  await sheetBtn(page, 'Eintragen').click();
+  await page.waitForTimeout(400);
+  // zweites Mal: Barcode ist lokal bekannt → keine Abfrage
+  const before = log.length;
+  await page.click('.food-act[data-act="food-scan"]');
+  await page.waitForTimeout(400);
+  await page.fill('.sheet.open [name="code"]', '4000000000017');
+  await sheetBtn(page, 'Suchen').click();
+  await page.waitForSelector('.sheet.open[data-sheet="amount"]');
+  assert.equal(log.length, before);
+  await closeSheets(page);
+  // unbekannter Barcode → leerer Editor mit Hinweis
+  await page.click('.food-act[data-act="food-scan"]');
+  await page.waitForTimeout(400);
+  await page.fill('.sheet.open [name="code"]', '99999999');
+  await sheetBtn(page, 'Suchen').click();
+  await page.waitForSelector('.sheet.open[data-sheet="food-edit"]');
+  assert.ok((await page.textContent('.sheet.open')).includes('kennt diesen Barcode nicht'));
+  assert.equal(await page.inputValue('.sheet.open [name="barcode"]'), '99999999');
+}, { clock: NOON });
+
+await check('Online-Suche nur auf Tipp, Hinweis sichtbar, Treffer prüfen; ohne Netz eine Meldung', async (page) => {
+  const log = await offMock(page);
+  await open(page);
+  await tab(page, 'food');
+  await page.click('.food-act[data-act="food-search"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="q"]', 'Müsli');
+  await page.waitForTimeout(400);
+  assert.equal(log.length, 0, 'Tippen allein sendet nichts');
+  assert.ok((await page.textContent('.sheet.open')).includes('nur der Suchtext'));
+  await page.click('.sheet.open [data-act="off-search"]');
+  await page.waitForSelector('.sheet.open [data-act="off-pick"]');
+  assert.equal(log.length, 1);
+  assert.ok(log[0].includes('search_terms=M%C3%BCsli'));
+  assert.equal(await page.locator('.sheet.open [data-act="off-pick"]').count(), 2, 'Treffer ohne Namen fallen weg');
+  await layoutChecks(page, 'Online-Treffer');
+  await page.click('.sheet.open [data-act="off-pick"] >> nth=1');
+  await page.waitForSelector('.sheet.open[data-sheet="food-edit"]');
+  assert.equal(await page.inputValue('.sheet.open [name="n-carbs"]'), '58,7');
+  await closeSheets(page);
+  await page.context().setOffline(true);
+  await page.click('.food-act[data-act="food-search"]');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="q"]', 'Brot');
+  await page.waitForTimeout(300);
+  await page.click('.sheet.open [data-act="off-search"]');
+  await page.waitForTimeout(400);
+  assert.ok((await page.textContent('.sheet.open')).includes('Keine Internetverbindung'));
+  await page.context().setOffline(false);
+}, { clock: NOON });
+
+for (const width of [320, 440]) {
+  await check(`Ernährung mit Daten bei ${width} pt dunkel: keine Überläufe, Statistik „Rund um Mahlzeiten“`, async (page) => {
+    await open(page);
+    await seedFoods(page);
+    await page.evaluate(async () => {
+      const { Storage } = window.__GLUKOLOG__;
+      await Storage.setMeta('nutriLog', [
+        { id: 'a', date: '2026-12-03', time: '07:30', name: 'Magerquark mit einem sehr langen Namen, der umbrechen muss', grams: 250, per100: { kcal: 67, carbs: 4, sugar: 4, protein: 12, fat: 0.2, fiber: 0 }, portion: { label: 'Becher', count: 1 }, foodId: 'quark' },
+        { id: 'b', date: '2026-12-03', time: '12:00', name: 'Reis gekocht', grams: 200, per100: { kcal: 130, carbs: 28, sugar: 0.1, protein: 2.7, fat: 0.3, fiber: 0.4 }, foodId: 'reis' }
+      ]);
+      await Storage.putMany('glucose', [
+        { id: 'g1', ts: new Date('2026-12-03T11:40:00+01:00').getTime(), mgdl: 105, source: 'manual' },
+        { id: 'g2', ts: new Date('2026-12-03T13:10:00+01:00').getTime(), mgdl: 172, source: 'manual' }
+      ]);
+      await Storage.setMeta('nutriGoals', [{ from: '2026-12-01', kcal: 2400, carbs: 180, protein: 120, fat: 70, fiber: 30 }]);
+    });
+    await page.reload();
+    await page.waitForSelector('.page-title');
+    await tab(page, 'food');
+    await layoutChecks(page, 'Ernährung mit Daten');
+    const lunch = await page.textContent('[data-key="meal-lunch"]');
+    assert.ok(lunch.includes('105 mg/dL') && lunch.includes('172 mg/dL') && lunch.includes('+67'), lunch);
+    await page.click('[data-key="meal-lunch"] [data-key-info="meal"]');
+    await page.waitForTimeout(350);
+    assert.ok((await page.textContent('.sheet.open')).includes('ersetzt keinen Laborwert'));
+    await closeSheets(page);
+    for (const act of ['food-search', 'food-quick-entry', 'food-templates', 'food-goals', 'net-open']) {
+      await page.click(`[data-act="${act}"] >> nth=0`);
+      await page.waitForTimeout(380);
+      await layoutChecks(page, `Sheet ${act}`);
+      await closeSheets(page);
+    }
+    await page.click('[data-act="food-entry-edit"] >> nth=0');
+    await page.waitForTimeout(380);
+    await layoutChecks(page, 'Mengen-Sheet');
+    await closeSheets(page);
+    await tab(page, 'stats');
+    assert.ok((await page.textContent('[data-key="meal-react"]')).includes('+67'));
+    await layoutChecks(page, 'Statistik mit Mahlzeiten');
+  }, { width, scheme: 'dark', clock: NOON });
 }
 
 /* ---------- Offline & Update ---------- */

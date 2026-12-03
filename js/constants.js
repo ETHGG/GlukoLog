@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.2.0';
-export const APP_BUILD = '0.2.0';
+export const APP_VERSION = '0.3.0';
+export const APP_BUILD = '0.3.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -123,6 +123,19 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.3.0',
+    date: '2026-12-03',
+    items: [
+      'Ernährung: Tagessumme mit Kohlenhydraten im Fokus, Ziele für Ruhe- und Trainingstage (gültig ab Datum), Tagesansicht nach Mahlzeiten mit Blutzucker davor und danach.',
+      'Lebensmittel und Gerichte je 100 g inkl. Zucker, bis zu 12 Portionen; Suche nach Name oder Marke, oft genutzte zuerst. Fehlende Werte bleiben leer statt 0.',
+      'Barcode-Scanner (läuft auf dem Gerät, Kamera geht immer aus) und Open Food Facts – nur auf deinen Tipp, Werte vor dem Sichern prüfen.',
+      'Eintragen in Gramm oder Portionen mit Live-Vorschau „danach heute“; Schnell eintragen, Vortag übernehmen, Mahlzeiten-Vorlagen.',
+      'Netto-Analyse für Selbstgekochtes (Zutaten roh, Endgewicht) – der Entwurf bleibt gesichert.',
+      'Restbudget: welche deiner Lebensmittel noch ins Tagesziel passen, rein rechnerisch.',
+      'Statistik: „Rund um Mahlzeiten“ (Wert davor, höchster Wert in 3 Stunden danach).'
+    ]
+  },
   {
     v: '0.2.0',
     date: '2026-12-03',

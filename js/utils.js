@@ -263,13 +263,15 @@ function syncAttributes(from, to) {
 
 function morphNode(from, to) {
   if (from.hasAttribute('data-morph-skip') && to.hasAttribute('data-morph-skip')) return;
-  syncAttributes(from, to);
   const tag = from.nodeName;
+  // Eingaben: nur überschreiben, wenn die App einen ANDEREN Wert zeichnet als beim letzten Mal.
+  // Sonst bliebe Getipptes in Feldern ohne Fokus bei jedem Neuzeichnen (z. B. „Portion hinzufügen“) nicht erhalten.
+  const before = tag === 'TEXTAREA' ? from.textContent : from.getAttribute('value') ?? '';
+  syncAttributes(from, to);
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
-    if (from !== document.activeElement) {
-      const next = tag === 'TEXTAREA' ? to.textContent : (to.getAttribute('value') ?? '');
-      if (from.value !== next) from.value = next;
-    }
+    const next = tag === 'TEXTAREA' ? to.textContent : (to.getAttribute('value') ?? '');
+    if (tag === 'TEXTAREA' && before !== next) from.textContent = next;
+    if (from !== document.activeElement && before !== next && from.value !== next) from.value = next;
     if (from.type === 'checkbox' || from.type === 'radio') from.checked = to.hasAttribute('checked');
     return;
   }

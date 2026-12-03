@@ -256,7 +256,7 @@ select.input { background-image: none; }
 }
 .toast.show { transform: translateY(0); opacity: 1; }
 .toast-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
-.toast .btn { min-height: 40px; padding: 0 14px; font-size: .9375rem; }
+.toast .btn { min-height: 44px; padding: 0 14px; font-size: .9375rem; }
 
 /* ---------- Bewegung reduzieren ---------- */
 @media (prefers-reduced-motion: reduce) {
