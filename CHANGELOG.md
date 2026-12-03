@@ -2,6 +2,28 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.5.0 – 03.12.2026 · Etappe 5: Körper & Gesundheit
+- Mehr › Körper & Gewicht: Check-ins (Meta „bodyWeights“, IRONLOG-Format) mit Gewicht 30–350 kg und Umfängen
+  bis 250 cm (Hals; Brust, Schultern, Taille, Hüfte, Arme, Beine entspannt/angespannt, Gliedmaßen optional L/R).
+  Bearbeiten ändert nur sichtbare Felder, unbekannte Felder bleiben erhalten; gleicher Tag wird zusammengeführt.
+- Zielgewicht (Meta „weightGoals“, ohne eigene Ziele aus dem Steckbrief) mit Zwischenzielen alle 5 kg,
+  Fortschritt, erreichten Etappen mit Datum; Trend (28 Tage, geglättet), Prognose nach Hall et al. 2011 als Spanne,
+  Hinweise bei wenigen Daten, Stillstand, falscher Richtung, Plateau.
+- Kennzahlen mit Info-Knopf (Formel, Quelle): BMI, Taille ÷ Größe (Stufen ①–④ nach Ashwell & Hsieh, ohne
+  Bewertung), Körperfett US-Navy, fettfreie Masse, Grundumsatz (Katch-McArdle bzw. Mifflin-St Jeor);
+  Energiebilanz (Kalman-geglättet) rein informativ. Figur-SVG mit Zeichen + Text je Zone.
+- Mehr › Gesundheit: Medikamente & Supplements (Meta „medications“, Store „medlog“) – Plan mit eigenem Mengentext,
+  Uhrzeiten, Wochentagen, pausieren; Abhaken/Auslassen je Zeitpunkt, Einnahmen außer Plan, Serie. Keine Dosis-
+  berechnung, keine Vorschläge.
+- Tageswerte im Store „daily“: Schlaf (Minuten), Schlafqualität 1–5, Ruhepuls, Schritte, aktive kcal.
+  Blutdruck-Schnitte morgens (4–12 Uhr) und abends (ab 17 Uhr), Löschen mit Rückgängig.
+- Apple Health: Kurzbefehl-Text (Art; Datum[ Zeit]; Wert) oder export.zip/export.xml. Eigener ZIP-Leser
+  (Zentralverzeichnis, ZIP64, DecompressionStream „deflate-raw“), XML Stück für Stück mit Fortschritt und Abbrechen.
+  Mehrere Quellen je Tag nicht addiert, Schlaf als Vereinigung der Schlafphasen (Aufwachtag), lb/mmol umgerechnet.
+  Vorschau mit Zeitraum, Arten, neu/übersprungen; vorhandene Werte werden nie überschrieben.
+- Heute: Kacheln Medikamente, Schlaf · Ruhepuls, Gewicht; Schnellerfassung mit Medikament und Gewicht.
+- Tests: tests/body.test.mjs (19), zwei neue Browser-Tests bei 320 pt; Ansichten-Test prüft auch die neuen Seiten.
+
 ## 0.4.0 – 03.12.2026 · Etappe 4: Training
 - Tab Training (aus IRONLOG übernommen und angepasst): Wochenleiste mit Zeichen statt nur Farbe (✓ • P – K),
   Trainingstag aus dem Plan (Wochentage je Tag), Übungskarten mit Gerät (kg/Pin), Einstellnotiz, „Zuletzt“,

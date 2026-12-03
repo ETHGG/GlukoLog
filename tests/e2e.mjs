@@ -112,7 +112,7 @@ for (const width of [320, 390, 440]) {
       const isDark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
       assert.equal(isDark, scheme === 'dark');
       for (const t of ['today', 'food', 'training', 'stats', 'more']) { await tab(page, t); await layoutChecks(page, t); }
-      for (const s of ['settings', 'data']) { await sub(page, s); await layoutChecks(page, s); }
+      for (const s of ['settings', 'data', 'body', 'health']) { await sub(page, s); await layoutChecks(page, s); }
       // Sheets
       await sub(page, 'settings');
       await page.click('[data-act="open-targets"] >> nth=0');
@@ -1028,6 +1028,170 @@ await check('Training: alte Einheit bearbeiten ohne spätere Daten; krank eintra
   assert.equal(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('sessions')).some((s) => s.id === 'late')), true);
   assert.equal(await page.locator('.wk-day.is-sel .wk-mark').textContent(), '✓');
 }, { clock: NOON });
+
+/* ---------- Körper & Gesundheit ---------- */
+await check('Körper: Check-ins mit Umfängen (Komma), Ziel mit Zwischenzielen, Prognose, Figur, Bearbeiten erhält Felder, Löschen mit Rückgängig (320 pt)', async (page) => {
+  await open(page);
+  // Vorhandene Check-ins (wie aus IRONLOG) mit einem Feld, das GlukoLog nicht kennt
+  await page.evaluate(async () => {
+    const { Storage } = window.__GLUKOLOG__;
+    const list = [];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(Date.UTC(2026, 10, 13 + i * 3, 12));
+      list.push({ id: `w${i}`, date: d.toISOString().slice(0, 10), createdAt: d.getTime(), kg: 156 - i * 0.6, ...(i === 0 ? { fremd: 'bleibt' } : {}) });
+    }
+    await Storage.setMeta('bodyWeights', list);
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await sub(page, 'body');
+  let t = await page.textContent('#view');
+  assert.ok(t.includes('Ziel 120 kg'), 'Ziel aus dem Steckbrief');
+  assert.ok(t.includes('155 kg') && t.includes('125 kg'), 'Zwischenziele alle 5 kg');
+  assert.ok(/Prognose/.test(t));
+  await layoutChecks(page, 'Körper mit Daten');
+  // neuer Check-in mit Umfängen
+  await page.click('[data-key="body-actions"] [data-act="bw-new"]');
+  await page.waitForTimeout(400);
+  await page.fill('#bw-kg', '152,4');
+  await page.click('details.measures summary');
+  await page.fill('[name="m-neck"]', '46');
+  await page.fill('[name="m-waist_r"]', '142,5');
+  await page.fill('[name="m-arm_r"]', '42');
+  await page.fill('[name="m-arm_t"]', '44,5');
+  await layoutChecks(page, 'Check-in-Sheet');
+  await page.click('[data-act="bw-save"]');
+  await page.waitForTimeout(400);
+  t = await page.textContent('#view');
+  assert.ok(t.includes('152,4 kg'));
+  assert.ok(t.includes('Körperfett (Navy)') && /\d+,\d %/.test(t));
+  assert.ok(t.includes('Taille ÷ Größe ab 0,60'), 'Stufe mit Text');
+  assert.ok(await page.locator('.bfig-legend li').count() >= 2, 'Legende zur Figur');
+  // Werte außerhalb der Grenzen
+  await page.click('[data-key="body-actions"] [data-act="bw-new"]');
+  await page.waitForTimeout(400);
+  await page.fill('#bw-kg', '29');
+  await page.click('[data-act="bw-save"]');
+  assert.ok((await page.textContent('.sheet.open [data-error]')).includes('30'));
+  await page.fill('#bw-kg', '150');
+  await page.click('details.measures summary');
+  await page.fill('[name="m-waist_r"]', '260');
+  await page.click('[data-act="bw-save"]');
+  assert.ok((await page.textContent('.sheet.open [data-error]')).includes('250'));
+  await closeSheets(page);
+  // alten Check-in bearbeiten: unbekanntes Feld bleibt
+  await page.click('[data-act="bw-edit"][data-id="w0"]');
+  await page.waitForTimeout(400);
+  await page.fill('#bw-kg', '156,2');
+  await page.click('[data-act="bw-save"]');
+  await page.waitForTimeout(300);
+  const w0 = await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getMeta('bodyWeights')).find((w) => w.id === 'w0'));
+  assert.equal(w0.kg, 156.2);
+  assert.equal(w0.fremd, 'bleibt');
+  // Ziel ändern
+  await page.click('[data-key="body-actions"] [data-act="wg-edit"]');
+  await page.waitForTimeout(400);
+  await page.fill('#wg-kg', '130');
+  await page.click('[data-act="wg-ms-auto"]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.inputValue('#wg-kg'), '130', 'Eingabe bleibt beim Neuzeichnen');
+  await layoutChecks(page, 'Ziel-Sheet');
+  await page.click('[data-act="wg-save"]');
+  await page.waitForTimeout(300);
+  assert.ok((await page.textContent('#view')).includes('Ziel 130 kg'));
+  assert.equal(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getMeta('settings')).targetWeightKg), 130);
+  // löschen mit Rückgängig
+  await page.click('[data-act="bw-edit"][data-id="w5"]');
+  await page.waitForTimeout(400);
+  await page.click('.sheet.open [data-act="bw-delete"]');
+  await page.waitForTimeout(400);
+  await sheetBtn(page, 'Löschen').click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getMeta('bodyWeights')).some((w) => w.id === 'w5')), false);
+  await page.click('#toasts [data-act="bw-undo"]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getMeta('bodyWeights')).some((w) => w.id === 'w5')), true);
+  // Heute zeigt das Gewicht
+  await tab(page, 'today');
+  assert.ok((await page.textContent('[data-key="today-card"]')).includes('Gewicht'));
+}, { width: 320, clock: NOON });
+
+await check('Gesundheit: Medikamente planen und abhaken, Tageswerte, Blutdruck-Schnitte, Apple Health per Text und ZIP (320 pt dunkel)', async (page) => {
+  await open(page);
+  await sub(page, 'health');
+  await layoutChecks(page, 'Gesundheit leer');
+  await page.click('[data-key="meds"] [data-act="med-new"]');
+  await page.waitForTimeout(400);
+  await page.fill('#me-name', 'Metformin <b>');
+  await page.fill('#me-amount', 'wie verordnet');
+  await page.click('[data-act="med-time-add"]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.inputValue('#me-name'), 'Metformin <b>', 'Text bleibt beim Neuzeichnen');
+  await layoutChecks(page, 'Medikament-Sheet');
+  await page.click('[data-act="med-save"]');
+  await page.waitForTimeout(300);
+  let t = await page.textContent('[data-key="meds"]');
+  assert.ok(t.includes('Metformin <b>'), 'maskiert als Text');
+  assert.ok(t.includes('0 von 2'));
+  assert.ok(!/Dosis|empfohlen|Rechner/i.test(t));
+  await page.locator('[data-act="med-toggle"]').first().click();
+  await page.waitForTimeout(250);
+  await page.locator('[data-act="med-skip"]').first().click();
+  await page.waitForTimeout(250);
+  t = await page.textContent('[data-key="meds"]');
+  assert.ok(t.includes('1 von 2') && t.includes('ausgelassen'));
+  const logs = await page.evaluate(async () => window.__GLUKOLOG__.Storage.getAll('medlog'));
+  assert.deepEqual(logs.map((l) => l.status).sort(), ['skipped', 'taken']);
+  // Tageswerte
+  await page.click('[data-key="daily-vals"] .card-title [data-act="daily-edit"]');
+  await page.waitForTimeout(400);
+  await page.fill('#dv-sleep', '7,5');
+  await page.fill('#dv-hr', '64');
+  await page.fill('#dv-steps', '6.200');
+  await page.click('[data-act="daily-save"]');
+  await page.waitForTimeout(300);
+  t = await page.textContent('[data-key="daily-vals"]');
+  assert.ok(t.includes('7:30 h') && t.includes('6.200'));
+  // Apple Health: Kurzbefehl-Text
+  await page.click('[data-act="hi-open"]');
+  await page.waitForTimeout(400);
+  await page.fill('#hi-text', 'Schritte; 03.12.2026; 9000\nSchritte; 02.12.2026; 7.450\nBlutdruck; 03.12.2026 07:15; 134/86\nBlutdruck; 02.12.2026 20:30; 128/82\nGewicht; 03.12.2026 07:10; 151,8\nunsinn');
+  await page.click('[data-act="hi-text"]');
+  await page.waitForTimeout(300);
+  t = await page.textContent('.sheet.open');
+  assert.ok(t.includes('Nicht gelesen: 1 Zeile'));
+  await layoutChecks(page, 'Health-Vorschau');
+  await page.click('.sheet.open [data-act="hi-apply"]');
+  await page.waitForTimeout(400);
+  const day = await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('daily')));
+  assert.equal(day.find((d) => d.date === '2026-12-03').steps, 6200, 'eigener Wert wird nicht überschrieben');
+  assert.equal(day.find((d) => d.date === '2026-12-02').steps, 7450);
+  t = await page.textContent('[data-key="bp"]');
+  assert.ok(t.includes('134/86') && t.includes('128/82'), 'morgens und abends getrennt');
+  // zweites Mal: alles schon da
+  await page.click('[data-act="hi-open"]');
+  await page.waitForTimeout(400);
+  await page.fill('#hi-text', 'Blutdruck; 03.12.2026 07:15; 134/86');
+  await page.click('[data-act="hi-text"]');
+  await page.waitForTimeout(300);
+  assert.ok(await page.locator('.sheet.open [data-act="hi-apply"]').isDisabled());
+  await page.click('.sheet.open [data-act="hi-back"]');
+  await page.waitForTimeout(200);
+  // export.zip
+  const zipB64 = await readFile(join(root, 'tests/fixtures/health-export.zip'), 'base64');
+  await page.setInputFiles('.sheet.open input[type=file]', { name: 'export.zip', mimeType: 'application/zip', buffer: Buffer.from(zipB64, 'base64') });
+  await page.waitForSelector('.sheet.open [data-act="hi-apply"]');
+  t = await page.textContent('.sheet.open');
+  assert.ok(t.includes('Schlaf') && t.includes('Ruhepuls'));
+  await page.click('.sheet.open [data-act="hi-apply"]');
+  await page.waitForTimeout(400);
+  const glucose = await page.evaluate(async () => window.__GLUKOLOG__.Storage.getAll('glucose'));
+  assert.equal(glucose.filter((g) => g.source === 'health').length, 1);
+  await layoutChecks(page, 'Gesundheit mit Daten');
+  // Heute: Medikamente-Kachel
+  await tab(page, 'today');
+  assert.ok((await page.textContent('[data-key="today-card"]')).includes('1/2'));
+}, { width: 320, scheme: 'dark', clock: NOON });
 
 await check('Offline-Start über den Service Worker', async (page, ctx) => {
   await open(page);

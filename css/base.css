@@ -153,7 +153,7 @@ button.row:active { background: var(--surface-2); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .btn-row > .btn { flex: 1 1 140px; }
-.link { color: var(--accent-text); background: none; border: 0; padding: 0; font-weight: 600; min-height: var(--tap); }
+.link { color: var(--accent-text); background: none; border: 0; padding: 0; font-weight: 600; min-height: var(--tap); min-width: var(--tap); }
 
 /* ---------- Formulare ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }

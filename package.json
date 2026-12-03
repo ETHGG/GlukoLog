@@ -1,6 +1,6 @@
 {
   "name": "glukolog",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "GlukoLog – persönliches Diabetes-Tagebuch (PWA ohne Build-Schritt). package.json dient nur den Tests.",
   "type": "module",

@@ -28,6 +28,9 @@ import { loadTraining } from './training-state.js';
 import { viewPlan, viewLibrary, initDragSort } from './view-plan.js';
 import { viewTraining, flushTrainingDrafts, cancelTrainingDrafts } from './view-training.js';
 import { viewTrainingStats, trainingGlucoseCard } from './view-stats-training.js';
+import { normWeightList } from './body-math.js';
+import { viewBody, bodyTodayKv, syncTargetFromProfile } from './view-body.js';
+import { viewHealth, loadHealth, medsTodayKv, sleepTodayKv } from './view-health.js';
 import {
   S, Actions, render, setRenderer, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, navRow, updateDaily, nowTime, dayLabel,
   hypoBanner, zoneBadge, INFO
@@ -61,7 +64,9 @@ async function loadAll() {
   S.nutriTemplates = normTemplateList(meta.nutriTemplates);
   S.drafts = meta.drafts || null;
   S.labValues = Array.isArray(meta.labValues) ? meta.labValues : [];
-  S.bodyWeights = Array.isArray(meta.bodyWeights) ? meta.bodyWeights : [];
+  S.bodyWeights = normWeightList(meta.bodyWeights);
+  S.weightGoals = meta.weightGoals && typeof meta.weightGoals === 'object' ? meta.weightGoals : null;
+  loadHealth(meta);
   await loadRecords();
   await loadTraining(meta);
   // Offener Trainingstag: unveränderte Ansicht neu aufbauen; bearbeitete Einheit, die es nicht mehr gibt, verwerfen
@@ -115,7 +120,7 @@ async function takeSnapshot(reason, toBuild = APP_BUILD) {
 
 /* ---------- Kopfzeile & Tabs ---------- */
 const TAB_TITLES = { today: 'Heute', food: 'Ernährung', training: 'Training', stats: 'Statistik', more: 'Mehr' };
-const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte' };
+const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte', body: 'Körper & Gewicht', health: 'Gesundheit' };
 
 function renderTopbar() {
   const title = S.sub ? SUB_TITLES[S.sub] : TAB_TITLES[S.tab];
@@ -139,6 +144,8 @@ function renderView() {
   else if (S.tab === 'more' && S.sub === 'data') out = viewData();
   else if (S.tab === 'more' && S.sub === 'plan') out = viewPlan();
   else if (S.tab === 'more' && S.sub === 'library') out = viewLibrary();
+  else if (S.tab === 'more' && S.sub === 'body') out = viewBody();
+  else if (S.tab === 'more' && S.sub === 'health') out = viewHealth();
   else if (S.tab === 'today') out = viewToday();
   else if (S.tab === 'food') out = moduleOn(S.settings, 'nutrition') ? viewFood() : viewPlaceholder('food');
   else if (S.tab === 'training') out = moduleOn(S.settings, 'training') ? viewTraining() : viewPlaceholder('training');
@@ -251,7 +258,9 @@ function viewToday() {
         ${moduleOn(st, 'activity') ? html`<div class="kv-item"><div class="kv-label">Schritte</div><div class="kv-value">${daily.steps ? fmtInt(daily.steps) : '–'}</div><div class="kv-sub">${st.stepsGoal ? `Ziel ${fmtInt(st.stepsGoal)}` : ''}</div></div>` : ''}
         ${moduleOn(st, 'bp') ? html`<div class="kv-item"><div class="kv-label">Blutdruck</div><div class="kv-value">${vit.length ? `${vit[vit.length - 1].sys}/${vit[vit.length - 1].dia}` : '–'}</div><div class="kv-sub">${vit.length ? `${fmtTime(vit[vit.length - 1].ts)} Uhr${vit.length > 1 ? ` · ${vit.length} Messungen` : ''}` : 'mmHg'}</div></div>` : ''}
         ${moduleOn(st, 'mood') ? html`<div class="kv-item"><div class="kv-label">Stimmung · Energie</div><div class="kv-value">${daily.mood ? `${daily.mood}/5` : '–'} · ${daily.energy ? `${daily.energy}/5` : '–'}</div><div class="kv-sub">1 = sehr schlecht, 5 = sehr gut</div></div>` : ''}
-        ${moduleOn(st, 'meds') ? html`<div class="kv-item"><div class="kv-label">Medikamente</div><div class="kv-value">–</div><div class="kv-sub">Plan kommt mit Etappe 5</div></div>` : ''}
+        ${moduleOn(st, 'meds') ? medsTodayKv() : ''}
+        ${moduleOn(st, 'sleep') ? sleepTodayKv() : ''}
+        ${moduleOn(st, 'body') ? bodyTodayKv() : ''}
       </div>
     </section>
 
@@ -387,7 +396,8 @@ Actions.quick = () => {
   const tiles = [
     { mod: 'glucose', act: 'glucose-new', iconName: 'drop', label: 'Blutzucker', color: '#ff3b30' },
     { mod: 'nutrition', act: 'food-search', iconName: 'food', label: 'Essen', color: '#34c759' },
-    { mod: 'meds', act: 'med-quick', iconName: 'pill', label: 'Medikament', color: '#ff2d55', later: 'Etappe 5' },
+    { mod: 'meds', act: 'med-quick', iconName: 'pill', label: 'Medikament', color: '#ff2d55' },
+    { mod: 'body', act: 'bw-new', iconName: 'scale', label: 'Gewicht', color: '#5856d6' },
     { mod: 'bp', act: 'bp-new', iconName: 'heart', label: 'Blutdruck', color: '#af52de' },
     { mod: 'mood', act: 'mood-new', iconName: 'smile', label: 'Stimmung', color: '#ff9500' }
   ].filter((t) => moduleOn(st, t.mod));
@@ -686,9 +696,12 @@ function viewMore() {
       ${moduleOn(S.settings, 'training') ? navRow({ act: 'go-sub', data: { sub: 'library' }, iconName: 'dumbbell', title: 'Übungen & Geräte', sub: `${S.exercises.length} ${S.exercises.length === 1 ? 'Übung' : 'Übungen'}`, color: '#30b0c7' }) : ''}
       ${navRow({ act: 'go-sub', data: { sub: 'data' }, iconName: 'database', title: 'Daten & Backup', sub: S.lastBackupAt ? `Letztes Backup ${fmtDate(todayLocal(S.lastBackupAt), 'numeric')}` : 'Noch kein Backup', color: '#0a84ff' })}
     </div>
-    <div class="section-label">Kommt in späteren Etappen</div>
+    <div class="list" data-key="more-health">
+      ${moduleOn(S.settings, 'body') ? navRow({ act: 'go-sub', data: { sub: 'body' }, iconName: 'scale', title: 'Körper & Gewicht', sub: S.bodyWeights.length ? `${S.bodyWeights.length} ${S.bodyWeights.length === 1 ? 'Check-in' : 'Check-ins'}` : 'Gewicht, Umfänge, Ziel', color: '#5856d6' }) : ''}
+      ${navRow({ act: 'go-sub', data: { sub: 'health' }, iconName: 'heart', title: 'Gesundheit', sub: 'Medikamente, Schlaf, Puls, Blutdruck, Apple Health', color: '#ff2d55' })}
+    </div>
+    <div class="section-label">Kommt in einer späteren Etappe</div>
     <div class="list" data-key="more-later">
-      <div class="row"><span class="row-icon" style="background:#ff2d55">${icon('pill')}</span><span class="row-main"><span class="row-title">Medikamente & Supplements</span><span class="row-sub">Etappe 5</span></span></div>
       <div class="row"><span class="row-icon" style="background:#5856d6">${icon('chart')}</span><span class="row-main"><span class="row-title">Arztbericht</span><span class="row-sub">Etappe 6 · Vorgabe ${S.settings.reportDays} Tage</span></span></div>
     </div>
     <div class="list" data-key="more-info">
@@ -794,7 +807,7 @@ function viewData() {
       <h2 class="card-title">${icon('drop')}<span class="grow">Sensordaten</span></h2>
       <p class="muted" style="margin-top:0">CSV-Export von LibreView, Dexcom Clarity oder anderen – nur ergänzen, Dubletten werden übersprungen.</p>
       <button type="button" class="btn" data-act="csv-import">${icon('upload')}<span>CSV importieren</span></button>
-      <p class="hint">Apple Health folgt mit Etappe 5.</p>
+      <button type="button" class="btn" data-act="hi-open" style="margin-top:8px">${icon('heart')}<span>Apple Health importieren</span></button>
     </section>
     <section class="card" data-key="counts-card">
       <h2 class="card-title">Auf diesem Gerät</h2>
@@ -863,7 +876,9 @@ Actions['save-profile'] = async () => {
   st.targetWeightKg = twRaw ? tw : null;
   st.diagnosisDate = fieldVal(el, 'diagnosisDate') || null;
   st.name = fieldVal(el, 'name').trim();
+  const targetChanged = st.targetWeightKg !== S.settings.targetWeightKg;
   await saveSettings(st);
+  if (targetChanged) { await syncTargetFromProfile(st.targetWeightKg); render(); }
   closeSheet();
   toast('Steckbrief gesichert', { type: 'success' });
 };
@@ -1228,7 +1243,7 @@ Actions['reset-all'] = async () => {
   await Storage.clearAll();
   try { localStorage.removeItem(THEME_KEY); } catch (_) { /* egal */ }
   // Auch im Arbeitsspeicher alles zurück (loadAll liest die nun leere Datenbank)
-  Object.assign(S, { importPreview: null, csv: null, netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
+  Object.assign(S, { importPreview: null, csv: null, hi: null, medDay: null, wgEdit: null, weightGoals: null, medications: [], netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
   await loadAll();
   await Storage.setMeta('appBuild', APP_BUILD);
   applyTheme();

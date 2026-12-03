@@ -52,6 +52,14 @@ export const S = {
   trainingDay: null,
   hmRange: 'week',
   hmSel: null,
+  medications: [],
+  weightGoals: null,      // meta „weightGoals“ (null: noch keine – dann aus dem Steckbrief)
+  medDay: null,           // angezeigter Tag der Medikamente (null = heute)
+  hi: null,               // Zustand des Apple-Health-Imports
+  bwShowAll: false,
+  bpShowAll: false,
+  wgEdit: null,
+  medEditTimes: null,
   statsArea: 'glucose',   // Statistik: 'glucose' | 'training'
   progressKey: null
 };

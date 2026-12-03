@@ -1,0 +1,484 @@
+/* ==========================================================================
+   GlukoLog · Gesundheitswerte: reine Berechnungen (ohne DOM, getestet in tests/health.test.mjs)
+   Medikamente/Supplements (Plan + Einnahmen), Blutdruck, Schlaf, Apple-Health-Import.
+   Keine Dosisberechnung, keine Empfehlung: Mengen sind dein eigener Text.
+   ========================================================================== */
+
+import { addDays, clamp, isValidIso, meanOf, parseNum, parseIntDe, str, tsToIso, uid, weekdayOf, TIME_RE } from './utils.js';
+import { LIMITS } from './constants.js';
+
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/* ---------- Medikamente & Supplements -------------------------------------------------------
+   meta „medications“: [{ id, name, kind: 'med'|'supp', amount, times: ['08:00'], weekdays: [1..7], active, note }]
+   Store „medlog“:     { id, ts, date, medId, slot: '08:00' | '', name, status: 'taken' | 'skipped' }
+   ------------------------------------------------------------------------------------------ */
+export function normMedication(m) {
+  if (!isObj(m) || !str(m.name).trim()) return null;
+  const times = Array.from(new Set((Array.isArray(m.times) ? m.times : []).map((t) => str(t).trim()).filter((t) => TIME_RE.test(t)))).sort();
+  const wds = Array.isArray(m.weekdays) ? Array.from(new Set(m.weekdays.map(Number).filter((d) => d >= 1 && d <= 7))).sort() : [1, 2, 3, 4, 5, 6, 7];
+  return {
+    ...m,
+    id: str(m.id) || uid('med'),
+    name: str(m.name).trim().slice(0, 60),
+    kind: m.kind === 'supp' ? 'supp' : 'med',
+    amount: str(m.amount).trim().slice(0, 40),
+    times,
+    weekdays: wds.length ? wds : [1, 2, 3, 4, 5, 6, 7],
+    active: m.active !== false,
+    note: str(m.note).trim().slice(0, 200)
+  };
+}
+export const normMedicationList = (list) => (Array.isArray(list) ? list : []).map(normMedication).filter(Boolean);
+
+/** Einnahme-Zeitpunkte eines Tages: je Plan-Uhrzeit ein Eintrag; ohne Uhrzeit einer („bei Bedarf“ nicht – das ist kein Plan). */
+export function dueOn(meds, date) {
+  const wd = weekdayOf(date);
+  const out = [];
+  for (const m of meds) {
+    if (!m.active || !m.weekdays.includes(wd)) continue;
+    const slots = m.times.length ? m.times : [''];
+    for (const slot of slots) out.push({ med: m, slot });
+  }
+  return out.sort((a, b) => (a.slot || '99').localeCompare(b.slot || '99') || a.med.name.localeCompare(b.med.name, 'de'));
+}
+
+/** Eintrag zu einem Zeitpunkt (Medikament + Uhrzeit + Tag). */
+export const logFor = (medlog, medId, date, slot) => medlog.find((l) => l.medId === medId && l.date === date && (l.slot || '') === (slot || ''));
+
+/** Stand eines Tages: fällig, genommen, ausgelassen, offen. */
+export function dayAdherence(meds, medlog, date) {
+  const due = dueOn(meds, date);
+  let taken = 0; let skipped = 0;
+  for (const d of due) {
+    const l = logFor(medlog, d.med.id, date, d.slot);
+    if (l && l.status === 'skipped') skipped++;
+    else if (l) taken++;
+  }
+  return { due: due.length, taken, skipped, open: due.length - taken - skipped };
+}
+
+/**
+ * Serie: Tage in Folge (rückwärts), an denen alle geplanten Einnahmen abgehakt sind. Heute zählt mit, sobald er
+ * vollständig ist; ein noch offener heutiger Tag unterbricht die Serie nicht. Tage ohne Plan werden übersprungen.
+ * Nur Tage ab dem frühesten Plan-Eintrag (createdFrom) zählen.
+ */
+export function medStreak(meds, medlog, today, createdFrom = null) {
+  let streak = 0;
+  for (let i = 0; i < 400; i++) {
+    const d = addDays(today, -i);
+    if (createdFrom && d < createdFrom) break;
+    const a = dayAdherence(meds, medlog, d);
+    if (!a.due) continue;
+    if (a.taken === a.due) { streak++; continue; }
+    if (i === 0) continue;
+    break;
+  }
+  return streak;
+}
+
+/* ---------- Blutdruck ---------- */
+/** Schnitt morgens (4–12 Uhr) und abends (17–24 Uhr) in einem Zeitraum. */
+export function bpAverages(vitals, fromTs, toTs) {
+  const inR = vitals.filter((v) => v.ts >= fromTs && v.ts <= toTs && v.sys > 0 && v.dia > 0);
+  const hour = (ts) => new Date(ts).getHours();
+  const avg = (list) => (list.length ? { sys: Math.round(meanOf(list.map((v) => v.sys))), dia: Math.round(meanOf(list.map((v) => v.dia))), n: list.length } : null);
+  return {
+    all: avg(inR),
+    morning: avg(inR.filter((v) => hour(v.ts) >= 4 && hour(v.ts) < 12)),
+    evening: avg(inR.filter((v) => hour(v.ts) >= 17)),
+    n: inR.length
+  };
+}
+
+/* ---------- Schlaf ---------- */
+/** „7:30“, „7,5“, „450“ (Minuten) → Minuten; null bei Unsinn. */
+export function parseSleepMinutes(v) {
+  const s = str(v).trim();
+  if (!s) return null;
+  const hm = s.match(/^(\d{1,2})\s*[:h.]\s*(\d{1,2})\s*(min)?$/i);
+  if (hm && s.includes(':')) { const h = Number(hm[1]); const m = Number(hm[2]); return m < 60 && h <= 24 ? h * 60 + m : null; }
+  const n = parseNum(s.replace(/\s*(std|h|stunden)\.?$/i, ''));
+  if (n === null) return null;
+  const min = n <= 24 ? Math.round(n * 60) : Math.round(n);
+  return min >= 0 && min <= 24 * 60 ? min : null;
+}
+export const fmtSleep = (min) => (min === null || min === undefined ? '–' : `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')} h`);
+
+/* ======================================================================
+   Apple Health – export.xml schrittweise lesen
+   ====================================================================== */
+export const HK_TYPES = {
+  HKQuantityTypeIdentifierStepCount: 'steps',
+  HKQuantityTypeIdentifierActiveEnergyBurned: 'activeKcal',
+  HKQuantityTypeIdentifierRestingHeartRate: 'restingHr',
+  HKQuantityTypeIdentifierBodyMass: 'weight',
+  HKQuantityTypeIdentifierBloodPressureSystolic: 'sys',
+  HKQuantityTypeIdentifierBloodPressureDiastolic: 'dia',
+  HKQuantityTypeIdentifierBloodGlucose: 'glucose',
+  HKCategoryTypeIdentifierSleepAnalysis: 'sleep'
+};
+export const HEALTH_KINDS = [
+  { id: 'steps', label: 'Schritte' },
+  { id: 'activeKcal', label: 'Aktive Kalorien' },
+  { id: 'restingHr', label: 'Ruhepuls' },
+  { id: 'weight', label: 'Gewicht' },
+  { id: 'bp', label: 'Blutdruck' },
+  { id: 'glucose', label: 'Blutzucker' },
+  { id: 'sleep', label: 'Schlaf' }
+];
+
+/** „2026-12-01 08:15:00 +0100“ → Zeitstempel (ms); null bei Unsinn. */
+export function parseHealthDate(s) {
+  const m = str(s).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)\s*([+-]\d{2}):?(\d{2})?$/);
+  if (!m) return null;
+  const t = Date.parse(`${m[1]}T${m[2].length === 5 ? `${m[2]}:00` : m[2]}${m[3]}:${m[4] || '00'}`);
+  return Number.isFinite(t) ? t : null;
+}
+
+const ATTR_RE = /([A-Za-z]+)="([^"]*)"/g;
+const unXml = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** Attribute eines <Record …>-Tags. */
+export function parseRecordTag(tag) {
+  const a = {};
+  for (const m of tag.matchAll(ATTR_RE)) a[m[1]] = unXml(m[2]);
+  return a;
+}
+
+/**
+ * Sammelt Datensätze aus beliebig zerteilten Text-Stücken (Streaming). Nur bekannte Typen; der Rest wird
+ * ohne Speicher überlesen. add(chunk) beliebig oft, dann finish().
+ */
+export class HealthScanner {
+  constructor() { this.buf = ''; this.agg = new HealthAggregator(); this.records = 0; }
+  push(chunk) {
+    this.buf += chunk;
+    let i = 0;
+    for (;;) {
+      const s = this.buf.indexOf('<Record ', i);
+      if (s < 0) { i = Math.max(i, this.buf.length - 8); break; }
+      const e = this.buf.indexOf('>', s);
+      if (e < 0) { i = s; break; }
+      const tag = this.buf.slice(s, e);
+      i = e + 1;
+      const tm = tag.match(/ type="([^"]+)"/);
+      if (!tm || !HK_TYPES[tm[1]]) continue;
+      this.records++;
+      this.agg.add(parseRecordTag(tag));
+    }
+    this.buf = this.buf.slice(i);
+  }
+  finish() { this.buf = ''; return this.agg; }
+}
+
+/** Fasst Rohdaten zusammen; doppelte Quellen (iPhone + Watch) werden je Tag nicht addiert – die größte Quelle zählt. */
+export class HealthAggregator {
+  constructor() {
+    this.sum = { steps: new Map(), activeKcal: new Map() };     // date → Map(source → sum)
+    this.hr = new Map();                                          // date → [bpm]
+    this.weight = new Map();                                      // date → { ts, kg }
+    this.bpParts = new Map();                                     // ts → { sys, dia }
+    this.glucose = [];                                            // { ts, mgdl }
+    this.sleep = new Map();                                       // date (Aufwachtag) → Map(source → [[s, e]])
+    this.minTs = null; this.maxTs = null;
+  }
+  seen(ts) { if (this.minTs === null || ts < this.minTs) this.minTs = ts; if (this.maxTs === null || ts > this.maxTs) this.maxTs = ts; }
+  add(a) {
+    const kind = HK_TYPES[a.type];
+    const start = parseHealthDate(a.startDate);
+    if (!kind || start === null) return;
+    const end = parseHealthDate(a.endDate) ?? start;
+    const src = a.sourceName || '?';
+    const v = parseNum(String(a.value || '').replace(',', '.'));
+    const date = tsToIso(start);
+    if (kind === 'sleep') {
+      if (!/Asleep/.test(a.value || '')) return;                // nur Schlaf, nicht „im Bett“ oder „wach“
+      const day = tsToIso(end);
+      if (!this.sleep.has(day)) this.sleep.set(day, new Map());
+      const m = this.sleep.get(day);
+      if (!m.has(src)) m.set(src, []);
+      m.get(src).push([start, end]);
+      this.seen(end);
+      return;
+    }
+    if (v === null) return;
+    this.seen(start);
+    if (kind === 'steps' || kind === 'activeKcal') {
+      const val = kind === 'activeKcal' && /kJ/i.test(a.unit || '') ? v / 4.184 : v;
+      if (!this.sum[kind].has(date)) this.sum[kind].set(date, new Map());
+      const m = this.sum[kind].get(date);
+      m.set(src, (m.get(src) || 0) + val);
+    } else if (kind === 'restingHr') {
+      if (!this.hr.has(date)) this.hr.set(date, []);
+      this.hr.get(date).push(v);
+    } else if (kind === 'weight') {
+      const kg = /lb/i.test(a.unit || '') ? v * 0.45359237 : (/^g$/i.test(a.unit || '') ? v / 1000 : v);
+      const cur = this.weight.get(date);
+      if (!cur || start >= cur.ts) this.weight.set(date, { ts: start, kg });
+    } else if (kind === 'sys' || kind === 'dia') {
+      const cur = this.bpParts.get(start) || {};
+      cur[kind] = v;
+      this.bpParts.set(start, cur);
+    } else if (kind === 'glucose') {
+      const mgdl = /mmol/i.test(a.unit || '') ? v * 18.016 : v;
+      this.glucose.push({ ts: start, mgdl });
+    }
+  }
+  /** Ergebnis je Art als Liste mit Datum/Zeit, sortiert. */
+  result() {
+    const maxSource = (m) => Math.max(...m.values());
+    const union = (list) => {
+      const s = list.slice().sort((x, y) => x[0] - y[0]);
+      let total = 0; let cs = null; let ce = null;
+      for (const [a, b] of s) {
+        if (cs === null) { cs = a; ce = b; continue; }
+        if (a <= ce) ce = Math.max(ce, b); else { total += ce - cs; cs = a; ce = b; }
+      }
+      if (cs !== null) total += ce - cs;
+      return total;
+    };
+    const out = { steps: [], activeKcal: [], restingHr: [], weight: [], bp: [], glucose: [], sleep: [] };
+    for (const k of ['steps', 'activeKcal']) for (const [date, m] of this.sum[k]) out[k].push({ date, value: Math.round(maxSource(m)) });
+    for (const [date, list] of this.hr) out.restingHr.push({ date, value: Math.round(meanOf(list)) });
+    for (const [date, w] of this.weight) out.weight.push({ date, ts: w.ts, value: Math.round(w.kg * 100) / 100 });
+    for (const [ts, p] of this.bpParts) if (p.sys && p.dia) out.bp.push({ date: tsToIso(ts), ts, sys: Math.round(p.sys), dia: Math.round(p.dia) });
+    for (const g of this.glucose) out.glucose.push({ date: tsToIso(g.ts), ts: g.ts, value: Math.round(g.mgdl) });
+    for (const [date, m] of this.sleep) {
+      const per = [...m.values()].map((l) => union(l) / 60000);
+      out.sleep.push({ date, value: Math.round(Math.max(...per)) });
+    }
+    for (const k of Object.keys(out)) out[k].sort((a, b) => (a.ts && b.ts ? a.ts - b.ts : a.date.localeCompare(b.date)));
+    return out;
+  }
+}
+
+/* ---------- Kurzbefehl (Text aus der Zwischenablage) ----------
+   Eine Zeile je Wert: Art; Datum[ Uhrzeit]; Wert[; Wert2]
+   Art: schritte | aktivkcal | ruhepuls | gewicht | blutdruck | blutzucker | schlaf
+   Datum: TT.MM.JJJJ oder JJJJ-MM-TT; Uhrzeit HH:MM. Blutdruck: „135/85“ oder zwei Werte. Schlaf in Stunden oder h:mm.
+   Trennzeichen ; oder Tab. Zahlen deutsch oder englisch. */
+const SC_KIND = { schritte: 'steps', steps: 'steps', aktivkcal: 'activeKcal', aktivekalorien: 'activeKcal', activeenergy: 'activeKcal', ruhepuls: 'restingHr', restingheartrate: 'restingHr', gewicht: 'weight', weight: 'weight', blutdruck: 'bp', bloodpressure: 'bp', blutzucker: 'glucose', glucose: 'glucose', schlaf: 'sleep', sleep: 'sleep' };
+
+function parseScDate(s) {
+  const t = str(s).trim();
+  let m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ ,]+(\d{1,2}):(\d{2}))?$/);
+  let iso; let hh = 12; let mm = 0; let hasTime = false;
+  if (m) { iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (m[4]) { hh = Number(m[4]); mm = Number(m[5]); hasTime = true; } }
+  else {
+    m = t.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
+    if (!m) return null;
+    iso = m[1]; if (m[2]) { hh = Number(m[2]); mm = Number(m[3]); hasTime = true; }
+  }
+  if (!isValidIso(iso) || hh > 23 || mm > 59) return null;
+  const d = new Date(`${iso}T12:00:00`);
+  d.setHours(hh, mm, 0, 0);
+  return { date: iso, ts: d.getTime(), hasTime };
+}
+
+/** Text aus dem Kurzbefehl → dasselbe Format wie HealthAggregator.result(), dazu ungelesene Zeilen. */
+export function parseShortcutText(text) {
+  const out = { steps: [], activeKcal: [], restingHr: [], weight: [], bp: [], glucose: [], sleep: [] };
+  const bad = [];
+  const lines = str(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  lines.forEach((line, n) => {
+    const parts = line.split(/\s*[;\t]\s*/);
+    const kind = SC_KIND[(parts[0] || '').toLowerCase().replace(/[^a-zäöü]/g, '')];
+    const when = parseScDate(parts[1]);
+    if (!kind || !when || parts.length < 3) { bad.push(n + 1); return; }
+    if (kind === 'bp') {
+      const pair = parts.length >= 4 ? [parts[2], parts[3]] : String(parts[2]).split('/');
+      const sys = parseNum(pair[0]); const dia = parseNum(pair[1]);
+      if (sys === null || dia === null) { bad.push(n + 1); return; }
+      out.bp.push({ date: when.date, ts: when.ts, sys: Math.round(sys), dia: Math.round(dia) });
+      return;
+    }
+    // ganze Zahlen mit Tausenderpunkt (7.450 Schritte) nicht als Dezimalzahl lesen
+    const intKind = kind === 'steps' || kind === 'activeKcal' || kind === 'restingHr';
+    const v = kind === 'sleep' ? parseSleepMinutes(parts[2]) : intKind ? parseIntDe(parts[2]) : parseNum(parts[2]);
+    if (v === null) { bad.push(n + 1); return; }
+    if (kind === 'glucose' || kind === 'weight') out[kind].push({ date: when.date, ts: when.ts, value: kind === 'weight' ? Math.round(v * 100) / 100 : Math.round(/mmol/i.test(parts[3] || '') ? v * 18.016 : v) });
+    else out[kind].push({ date: when.date, value: Math.round(v) });
+  });
+  return { data: out, lines: lines.length, bad };
+}
+
+/**
+ * Was würde eingespielt? Zeitraum und Arten wählbar, Dubletten übersprungen:
+ *   Tageswerte (Schritte, aktive kcal, Ruhepuls, Schlaf): nur, wenn der Tag dafür noch leer ist.
+ *   Gewicht: nur an Tagen ohne Gewicht. Blutdruck/Blutzucker: nicht, wenn zur selben Minute schon einer da ist.
+ * Unplausible Werte fallen weg (Gewicht 30–350 kg, Blutdruck in den App-Grenzen, Blutzucker 10–1000 mg/dL).
+ */
+export function planHealthImport(data, { from, to, kinds }, existing) {
+  const want = new Set(kinds);
+  const inR = (d) => (!from || d >= from) && (!to || d <= to);
+  const minute = (ts) => Math.floor(ts / 60000);
+  const glucoseMinutes = new Set((existing.glucose || []).map((r) => minute(r.ts)));
+  const bpMinutes = new Set((existing.vitals || []).map((r) => minute(r.ts)));
+  const weightDays = new Set((existing.weights || []).filter((w) => w.kg !== undefined).map((w) => w.date));
+  const daily = existing.daily || new Map();
+  const plan = { daily: new Map(), weights: [], vitals: [], glucose: [], counts: {}, skipped: {} };
+  const count = (k, ok) => { const t = ok ? plan.counts : plan.skipped; t[k] = (t[k] || 0) + 1; };
+  const DAILY_FIELD = { steps: 'steps', activeKcal: 'activeKcal', restingHr: 'restingHr', sleep: 'sleepMin' };
+  const DAILY_RANGE = { steps: [0, 200000], activeKcal: [0, 10000], restingHr: [25, 220], sleep: [0, 24 * 60] };
+  for (const k of Object.keys(DAILY_FIELD)) {
+    if (!want.has(k)) continue;
+    for (const r of data[k] || []) {
+      if (!inR(r.date)) continue;
+      const f = DAILY_FIELD[k];
+      const [lo, hi] = DAILY_RANGE[k];
+      if (!(r.value >= lo && r.value <= hi)) { count(k, false); continue; }
+      const cur = daily.get(r.date);
+      if (cur && cur[f] !== undefined && cur[f] !== null) { count(k, false); continue; }
+      const patch = plan.daily.get(r.date) || {};
+      if (patch[f] !== undefined) { count(k, false); continue; }
+      patch[f] = r.value;
+      plan.daily.set(r.date, patch);
+      count(k, true);
+    }
+  }
+  if (want.has('weight')) {
+    for (const r of data.weight || []) {
+      if (!inR(r.date)) continue;
+      if (r.value < LIMITS.weightKg[0] || r.value > LIMITS.weightKg[1] || weightDays.has(r.date)) { count('weight', false); continue; }
+      weightDays.add(r.date);
+      plan.weights.push({ id: uid('bw'), date: r.date, createdAt: r.ts || Date.now(), kg: r.value, source: 'health' });
+      count('weight', true);
+    }
+  }
+  if (want.has('bp')) {
+    for (const r of data.bp || []) {
+      if (!inR(r.date)) continue;
+      const ok = r.sys >= LIMITS.sys[0] && r.sys <= LIMITS.sys[1] && r.dia >= LIMITS.dia[0] && r.dia <= LIMITS.dia[1] && r.dia < r.sys;
+      if (!ok || bpMinutes.has(minute(r.ts))) { count('bp', false); continue; }
+      bpMinutes.add(minute(r.ts));
+      plan.vitals.push({ id: uid('bp'), ts: r.ts, sys: r.sys, dia: r.dia, pulse: null, source: 'health' });
+      count('bp', true);
+    }
+  }
+  if (want.has('glucose')) {
+    for (const r of data.glucose || []) {
+      if (!inR(r.date)) continue;
+      if (r.value < LIMITS.glucoseHardMgdl[0] || r.value > LIMITS.glucoseHardMgdl[1] || glucoseMinutes.has(minute(r.ts))) { count('glucose', false); continue; }
+      glucoseMinutes.add(minute(r.ts));
+      plan.glucose.push({ id: uid('g'), ts: r.ts, mgdl: clamp(r.value, 10, 1000), source: 'health' });
+      count('glucose', true);
+    }
+  }
+  plan.total = Object.values(plan.counts).reduce((a, b) => a + b, 0);
+  return plan;
+}
+
+/** Zeitraum (erstes/letztes Datum) und Anzahl je Art – für die Vorschau. */
+export function healthSummary(data) {
+  const out = {};
+  for (const k of Object.keys(data)) {
+    const list = data[k];
+    if (!list.length) continue;
+    const dates = list.map((r) => r.date).sort();
+    out[k] = { n: list.length, from: dates[0], to: dates[dates.length - 1] };
+  }
+  return out;
+}
+
+/* ======================================================================
+   ZIP (export.zip) ohne Bibliothek: Zentralverzeichnis lesen, export.xml finden, entpacken
+   über DecompressionStream('deflate-raw') – Stück für Stück, auch bei mehreren 100 MB.
+   ====================================================================== */
+const u16 = (dv, o) => dv.getUint16(o, true);
+const u32 = (dv, o) => dv.getUint32(o, true);
+const u64 = (dv, o) => dv.getUint32(o, true) + dv.getUint32(o + 4, true) * 2 ** 32;
+
+/** Einträge des Zentralverzeichnisses: { name, method, compSize, size, localOffset }. blobLike: File/Blob. */
+export async function zipEntries(blobLike) {
+  const size = blobLike.size;
+  const tailLen = Math.min(size, 65557 + 20);
+  const tail = new DataView(await blobLike.slice(size - tailLen, size).arrayBuffer());
+  let eocd = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Keine ZIP-Datei');
+  let count = u16(tail, eocd + 10);
+  let cdSize = u32(tail, eocd + 12);
+  let cdOffset = u32(tail, eocd + 16);
+  // ZIP64
+  if ((cdOffset === 0xffffffff || count === 0xffff) && eocd >= 20 && tail.getUint32(eocd - 20, true) === 0x07064b50) {
+    const z64off = u64(tail, eocd - 20 + 8);
+    const z = new DataView(await blobLike.slice(z64off, z64off + 56).arrayBuffer());
+    count = u64(z, 32); cdSize = u64(z, 40); cdOffset = u64(z, 48);
+  }
+  const cd = new DataView(await blobLike.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+  const dec = new TextDecoder();
+  const out = [];
+  let p = 0;
+  for (let n = 0; n < count && p + 46 <= cd.byteLength; n++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    const method = u16(cd, p + 10);
+    let compSize = u32(cd, p + 20);
+    let usize = u32(cd, p + 24);
+    const nameLen = u16(cd, p + 28); const extraLen = u16(cd, p + 30); const commentLen = u16(cd, p + 32);
+    let localOffset = u32(cd, p + 42);
+    const name = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLen));
+    let e = p + 46 + nameLen;
+    const eEnd = e + extraLen;
+    while (e + 4 <= eEnd) {
+      const id = u16(cd, e); const len = u16(cd, e + 2);
+      if (id === 0x0001) {
+        let q = e + 4;
+        if (usize === 0xffffffff) { usize = u64(cd, q); q += 8; }
+        if (compSize === 0xffffffff) { compSize = u64(cd, q); q += 8; }
+        if (localOffset === 0xffffffff) { localOffset = u64(cd, q); }
+      }
+      e += 4 + len;
+    }
+    out.push({ name, method, compSize, size: usize, localOffset });
+    p = eEnd + commentLen;
+  }
+  return out;
+}
+
+/** Die Haupt-Exportdatei im ZIP (export.xml bzw. Export.xml / exportieren.xml, nicht export_cda.xml). */
+export function pickExportEntry(entries) {
+  const xml = entries.filter((e) => /\.xml$/i.test(e.name) && !/cda/i.test(e.name) && !/__MACOSX/.test(e.name));
+  return xml.find((e) => /(^|\/)(export|exportieren)\.xml$/i.test(e.name)) || xml.sort((a, b) => b.size - a.size)[0] || null;
+}
+
+/** Datenstrom (entpackt) eines Eintrags. */
+export async function zipEntryStream(blobLike, entry) {
+  const head = new DataView(await blobLike.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
+  if (head.getUint32(0, true) !== 0x04034b50) throw new Error('ZIP-Eintrag beschädigt');
+  const start = entry.localOffset + 30 + u16(head, 26) + u16(head, 28);
+  const raw = blobLike.slice(start, start + entry.compSize).stream();
+  if (entry.method === 0) return raw;
+  if (entry.method !== 8) throw new Error('Unbekannte ZIP-Kompression');
+  if (typeof DecompressionStream === 'undefined') throw new Error('Dieser Browser kann ZIP nicht entpacken – bitte export.xml direkt wählen.');
+  return raw.pipeThrough(new DecompressionStream('deflate-raw'));
+}
+
+/**
+ * Liest eine Apple-Health-Datei (ZIP oder XML) Stück für Stück. onProgress(fraction, records).
+ * signal: AbortSignal zum Abbrechen. Gibt das Ergebnis von HealthAggregator.result() zurück.
+ */
+export async function readHealthFile(file, { onProgress = () => {}, signal = null } = {}) {
+  const isZip = /\.zip$/i.test(file.name) || (await file.slice(0, 4).arrayBuffer().then((b) => new DataView(b).getUint32(0, true) === 0x04034b50));
+  let stream; let total;
+  if (isZip) {
+    const entry = pickExportEntry(await zipEntries(file));
+    if (!entry) throw new Error('Im ZIP ist keine export.xml.');
+    stream = await zipEntryStream(file, entry);
+    total = entry.size || entry.compSize * 8;
+  } else { stream = file.stream(); total = file.size; }
+  const scanner = new HealthScanner();
+  const reader = stream.getReader();
+  const dec = new TextDecoder('utf-8');
+  let read = 0; let last = 0;
+  for (;;) {
+    if (signal && signal.aborted) { reader.cancel().catch(() => {}); throw new DOMException('Abgebrochen', 'AbortError'); }
+    const { value, done } = await reader.read();
+    if (done) break;
+    read += value.byteLength;
+    scanner.push(dec.decode(value, { stream: true }));
+    if (read - last > 2e6) { last = read; onProgress(Math.min(0.99, read / total), scanner.records); await new Promise((r) => setTimeout(r, 0)); }
+  }
+  scanner.push(dec.decode());
+  onProgress(1, scanner.records);
+  return { data: scanner.finish().result(), records: scanner.records };
+}

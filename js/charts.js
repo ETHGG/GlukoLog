@@ -155,12 +155,14 @@ export const glucoseAxisValue = (v, unit) => fmtNum(toUnit(v, unit), unit === 'm
  * Einfache Linie über die Zeit (z. B. e1RM je Einheit). points: [{ date: 'JJJJ-MM-TT', value }], älteste zuerst.
  * Gibt SVG-Text zurück; die Zusammenfassung für VoiceOver steht im aria-label.
  */
-export function lineSvg(points, { width = 360, height = 170, unit = '', label = 'Verlauf', digits = 1 } = {}) {
+export function lineSvg(points, { width = 360, height = 170, unit = '', label = 'Verlauf', digits = 1, noun = 'Einheiten', trend = null } = {}) {
   const pts = (points || []).filter((p) => Number.isFinite(p.value));
+  const tr = (trend || []).filter((p) => Number.isFinite(p.value));
   if (pts.length < 2) return '';
   const padL = 40; const padR = 10; const padT = 12; const padB = 24;
   const vals = pts.map((p) => p.value);
-  let lo = Math.min(...vals); let hi = Math.max(...vals);
+  const all = vals.concat(tr.map((p) => p.value));
+  let lo = Math.min(...all); let hi = Math.max(...all);
   if (hi - lo < 1) { lo -= 1; hi += 1; }
   const span = hi - lo; lo -= span * 0.08; hi += span * 0.08;
   const day = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
@@ -169,14 +171,85 @@ export function lineSvg(points, { width = 360, height = 170, unit = '', label = 
   const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (height - padT - padB);
   const dfmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
   const first = pts[0]; const last = pts[pts.length - 1];
-  const summary = `${label}: ${pts.length} Einheiten, von ${fmtNum(first.value, digits)} ${unit} am ${dfmt(first.date)} bis ${fmtNum(last.value, digits)} ${unit} am ${dfmt(last.date)}, höchster Wert ${fmtNum(Math.max(...vals), digits)} ${unit}.`;
+  const summary = `${label}: ${pts.length} ${noun}, von ${fmtNum(first.value, digits)} ${unit} am ${dfmt(first.date)} bis ${fmtNum(last.value, digits)} ${unit} am ${dfmt(last.date)}, höchster Wert ${fmtNum(Math.max(...vals), digits)} ${unit}.`;
   const out = [`<svg class="chart line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">`];
   for (const v of [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1]) {
     out.push(`<line class="grid" x1="${padL}" x2="${width - padR}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${padL - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${esc(fmtNum(v, v >= 100 ? 0 : digits))}</text>`);
   }
   out.push(`<polyline class="line" fill="none" points="${pts.map((p) => `${f1(x(p.date))},${f1(y(p.value))}`).join(' ')}"/>`);
+  if (tr.length > 1) out.push(`<polyline class="line trend-line" fill="none" points="${tr.map((p) => `${f1(x(p.date))},${f1(y(p.value))}`).join(' ')}"/>`);
   for (const p of pts) out.push(`<circle class="pt" cx="${f1(x(p.date))}" cy="${f1(y(p.value))}" r="3"/>`);
   out.push(`<text x="${padL}" y="${height - 6}">${esc(dfmt(first.date))}</text><text x="${width - padR}" y="${height - 6}" text-anchor="end">${esc(dfmt(last.date))}</text>`);
+  out.push('</svg>');
+  return out.join('');
+}
+
+/**
+ * Säulen je Tag (z. B. KH, Schritte). points: [{ date, value }] über alle Tage des Zeitraums (fehlende Tage = Lücke).
+ * goal: waagrechte Linie (gestrichelt, beschriftet). Zusammenfassung im aria-label.
+ */
+export function barSvg(points, { from, to, width = 360, height = 160, unit = '', label = 'Verlauf', digits = 0, goal = null, goalLabel = 'Ziel' } = {}) {
+  const day = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const pts = (points || []).filter((p) => Number.isFinite(p.value));
+  if (!pts.length || !from || !to) return '';
+  const padL = 40; const padR = 8; const padT = 12; const padB = 22;
+  const nDays = Math.round((day(to) - day(from)) / 86400000) + 1;
+  const hi = Math.max(...pts.map((p) => p.value), goal || 0) * 1.1 || 1;
+  const bw = (width - padL - padR) / nDays;
+  const x = (iso) => padL + ((day(iso) - day(from)) / 86400000) * bw;
+  const y = (v) => padT + (1 - v / hi) * (height - padT - padB);
+  const dfmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const vals = pts.map((p) => p.value);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const summary = `${label}: ${pts.length} Tage mit Wert von ${dfmt(from)} bis ${dfmt(to)}, Durchschnitt ${fmtNum(mean, digits)} ${unit}, höchster Wert ${fmtNum(Math.max(...vals), digits)} ${unit}${goal ? `, ${goalLabel} ${fmtNum(goal, digits)} ${unit}` : ''}.`;
+  const out = [`<svg class="chart bar-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">`];
+  for (const v of [hi / 1.1 / 2, hi / 1.1]) out.push(`<line class="grid" x1="${padL}" x2="${width - padR}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${padL - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${esc(fmtNum(v, v >= 100 ? 0 : digits))}</text>`);
+  for (const p of pts) {
+    const h = Math.max(1, y(0) - y(p.value));
+    out.push(`<rect class="bar${goal && p.value >= goal ? ' reached' : ''}" x="${f1(x(p.date) + bw * 0.15)}" y="${f1(y(0) - h)}" width="${f1(Math.max(1, bw * 0.7))}" height="${f1(h)}" rx="${bw > 8 ? 2 : 0}"/>`);
+  }
+  if (goal) out.push(`<line class="goal-line" x1="${padL}" x2="${width - padR}" y1="${f1(y(goal))}" y2="${f1(y(goal))}"/>`);
+  out.push(`<line class="axis" x1="${padL}" x2="${width - padR}" y1="${f1(y(0))}" y2="${f1(y(0))}"/>`);
+  out.push(`<text x="${padL}" y="${height - 6}">${esc(dfmt(from))}</text><text x="${width - padR}" y="${height - 6}" text-anchor="end">${esc(dfmt(to))}</text>`);
+  out.push('</svg>');
+  return out.join('');
+}
+
+/**
+ * Zwei Reihen mit je eigener Skala (A links, durchgezogen; B rechts, gestrichelt mit Rauten) über denselben Tagen.
+ * Unterscheidung nicht nur über Farbe, sondern auch über Linienart und Punktform.
+ */
+export function dualSvg(a, b, { from, to, width = 360, height = 190, labelA = 'A', labelB = 'B', unitA = '', unitB = '', digitsA = 0, digitsB = 0 } = {}) {
+  const day = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const pa = (a || []).filter((p) => Number.isFinite(p.value));
+  const pb = (b || []).filter((p) => Number.isFinite(p.value));
+  if ((!pa.length && !pb.length) || !from || !to) return '';
+  const padL = 42; const padR = 42; const padT = 12; const padB = 22;
+  const t0 = day(from); const t1 = Math.max(day(to), t0 + 86400000);
+  const x = (iso) => padL + ((day(iso) - t0) / (t1 - t0)) * (width - padL - padR);
+  const scale = (pts) => {
+    if (!pts.length) return null;
+    let lo = Math.min(...pts.map((p) => p.value)); let hi = Math.max(...pts.map((p) => p.value));
+    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    const sp = hi - lo; lo -= sp * 0.08; hi += sp * 0.08;
+    return { lo, hi, y: (v) => padT + (1 - (v - lo) / (hi - lo)) * (height - padT - padB) };
+  };
+  const sa = scale(pa); const sb = scale(pb);
+  const dfmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const summary = `${labelA} (links, durchgezogen) und ${labelB} (rechts, gestrichelt) von ${dfmt(from)} bis ${dfmt(to)}: ${pa.length} bzw. ${pb.length} Tage mit Wert.`;
+  const out = [`<svg class="chart dual-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">`];
+  for (const fr of [0.1, 0.5, 0.9]) {
+    const yy = padT + (1 - fr) * (height - padT - padB);
+    out.push(`<line class="grid" x1="${padL}" x2="${width - padR}" y1="${f1(yy)}" y2="${f1(yy)}"/>`);
+    if (sa) out.push(`<text class="ax-a" x="${padL - 5}" y="${f1(yy + 4)}" text-anchor="end">${esc(fmtNum(sa.lo + (sa.hi - sa.lo) * fr, digitsA))}</text>`);
+    if (sb) out.push(`<text class="ax-b" x="${width - padR + 5}" y="${f1(yy + 4)}">${esc(fmtNum(sb.lo + (sb.hi - sb.lo) * fr, digitsB))}</text>`);
+  }
+  const line = (pts, s, c) => (pts.length > 1 ? `<polyline class="line ${c}" fill="none" points="${pts.map((p) => `${f1(x(p.date))},${f1(s.y(p.value))}`).join(' ')}"/>` : '');
+  if (sa) { out.push(line(pa, sa, 'la')); for (const p of pa) out.push(`<circle class="pt pa" cx="${f1(x(p.date))}" cy="${f1(sa.y(p.value))}" r="2.6"/>`); }
+  if (sb) { out.push(line(pb, sb, 'lb')); for (const p of pb) { const cx = x(p.date); const cy = sb.y(p.value); out.push(`<path class="pt pb" d="M${f1(cx)} ${f1(cy - 3.4)}L${f1(cx + 3.4)} ${f1(cy)}L${f1(cx)} ${f1(cy + 3.4)}L${f1(cx - 3.4)} ${f1(cy)}Z"/>`); } }
+  out.push(`<text x="${padL}" y="${height - 6}">${esc(dfmt(from))}</text><text x="${width - padR}" y="${height - 6}" text-anchor="end">${esc(dfmt(to))}</text>`);
+  if (unitA) out.push(`<text class="ax-a" x="4" y="10">${esc(unitA)}</text>`);
+  if (unitB) out.push(`<text class="ax-b" x="${width - 4}" y="10" text-anchor="end">${esc(unitB)}</text>`);
   out.push('</svg>');
   return out.join('');
 }

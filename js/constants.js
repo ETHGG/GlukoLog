@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.4.0';
-export const APP_BUILD = '0.4.0';
+export const APP_VERSION = '0.5.0';
+export const APP_BUILD = '0.5.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -123,6 +123,20 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.5.0',
+    date: '2026-12-03',
+    items: [
+      'Neu: Mehr › Körper & Gewicht – Check-ins mit Gewicht und Umfängen (entspannt/angespannt, Arme und Beine wahlweise links/rechts), Veränderung zum Vorwert, Löschen mit Rückgängig.',
+      'Zielgewicht aus deinem Steckbrief mit Zwischenzielen alle 5 kg, Fortschritt und Prognose als Spanne (Modell nach Hall et al.) – oder ein klarer Hinweis, wenn es noch keine gibt.',
+      'Kennzahlen mit Formel und Quelle: BMI, Taille ÷ Größe, Körperfett nach US-Navy, fettfreie Masse, Grundumsatz; Energiebilanz aus deinen Einträgen – rein informativ.',
+      'Figur nach deinen Maßen, Zonen immer mit Zeichen und Text.',
+      'Neu: Mehr › Gesundheit – Medikamente & Supplements als Plan (Name und Menge als dein eigener Text, Uhrzeiten, Wochentage) zum Abhaken, mit Serie; Einnahmen außer Plan.',
+      'Schlaf, Schlafqualität, Ruhepuls, Schritte und aktive Kalorien je Tag; Blutdruck-Schnitte morgens und abends (7 und 30 Tage).',
+      'Apple Health: Text aus einem Kurzbefehl einfügen oder export.zip/export.xml wählen – auch große Exporte, Stück für Stück. Zeitraum und Arten wählbar, Vorhandenes wird nicht überschrieben.',
+      'Heute zeigt Medikamente, Schlaf und Gewicht; „+“ hat Medikament und Gewicht.'
+    ]
+  },
   {
     v: '0.4.0',
     date: '2026-12-03',
