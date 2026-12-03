@@ -797,7 +797,7 @@ await check('Scanner: Kamera geht beim Schließen aus; Nummer eintippen → Open
   await page.fill('.sheet.open [name="code"]', '99999999');
   await sheetBtn(page, 'Suchen').click();
   await page.waitForSelector('.sheet.open[data-sheet="food-edit"]');
-  assert.ok((await page.textContent('.sheet.open')).includes('kennt diesen Barcode nicht'));
+  assert.ok((await page.textContent('.sheet.open[data-sheet="food-edit"]')).includes('kennt diesen Barcode nicht'));
   assert.equal(await page.inputValue('.sheet.open [name="barcode"]'), '99999999');
 }, { clock: NOON });
 
@@ -875,6 +875,160 @@ for (const width of [320, 440]) {
 }
 
 /* ---------- Offline & Update ---------- */
+/* ---------- Training (Etappe 4) ---------- */
+const setRow = (page, ex, j) => page.locator('.ex-card', { hasText: ex }).locator(`[data-set="${j}"]`);
+
+await check('Training: Plan anlegen, Vorwert per Tipp übernehmen, Bestwert, Entwurf übersteht Neuladen, Recap, Statistik (320 pt dunkel)', async (page) => {
+  await open(page);
+  await sub(page, 'library');
+  await page.click('[data-act="lib-starter"]');
+  await page.waitForTimeout(350);
+  await sheetBtn(page, 'Hinzufügen').click();
+  await page.waitForTimeout(400);
+  assert.ok((await page.textContent('#view')).includes('Bankdrücken'));
+  await layoutChecks(page, 'Übungen & Geräte');
+  await sub(page, 'plan');
+  await page.click('[data-act="split-new"]:not([data-rest])');
+  await page.waitForTimeout(350);
+  await page.fill('.sheet.open [name="name"]', 'Push <i>A</i>');
+  await sheetBtn(page, 'Sichern').click();
+  await page.waitForTimeout(400);
+  await page.click('[data-act="split-wd"][data-wd="4"]');
+  await page.waitForTimeout(150);
+  for (const ex of ['Bankdrücken', 'Seitheben']) {
+    await page.click('[data-act="plan-add-ex"]');
+    await page.waitForTimeout(350);
+    await page.locator('.sheet.open [data-act="ex-picked"]', { hasText: ex }).first().click();
+    await page.waitForTimeout(300);
+  }
+  assert.ok((await page.textContent('.plan-week')).includes('Push <i>A</i>'), 'Name maskiert, Donnerstag belegt');
+  await layoutChecks(page, 'Trainingsplan');
+  // Vorwert von letzter Woche
+  await page.evaluate(async () => {
+    const { S, Storage } = window.__GLUKOLOG__;
+    const ex = S.exercises.find((e) => e.name === 'Bankdrücken');
+    const m = S.machines.find((x) => x.exerciseId === ex.id);
+    await Storage.put('sessions', { id: 'old', date: '2026-11-26', timestamp: new Date('2026-11-26T18:00:00+01:00').getTime(), splitId: S.splits[0].id, splitName: 'Push', isRestDay: false, duration: 3000, entries: [{ exerciseId: ex.id, machineId: m.id, sets: [{ weight: 60, reps: 8, type: 'normal', partials: 0, drops: [] }, { weight: 60, reps: 7, type: 'normal', partials: 0, drops: [] }] }] });
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await tab(page, 'training');
+  assert.ok((await page.textContent('.tr-title')).includes('Push <i>A</i>'));
+  assert.equal(await setRow(page, 'Bankdrücken', 0).locator('[data-field="weight"]').getAttribute('placeholder'), '60');
+  assert.ok((await page.textContent('.ex-card >> nth=0')).includes('Zuletzt (26.11.)'));
+  // Satz 1: leer abhaken → Vorwert übernommen, Timer läuft
+  await setRow(page, 'Bankdrücken', 0).locator('[data-act="set-toggle"]').click();
+  await page.waitForTimeout(200);
+  assert.equal(await setRow(page, 'Bankdrücken', 0).locator('[data-field="weight"]').inputValue(), '60');
+  assert.equal(await setRow(page, 'Bankdrücken', 0).locator('[data-field="reps"]').inputValue(), '8');
+  assert.equal(await page.locator('.tr-timer.is-running').count(), 1);
+  // Satz 2: 65 × 8 → Gewichts-Bestwert
+  await setRow(page, 'Bankdrücken', 1).locator('[data-field="weight"]').fill('65');
+  await setRow(page, 'Bankdrücken', 1).locator('[data-field="reps"]').fill('8');
+  await setRow(page, 'Bankdrücken', 1).locator('[data-act="set-toggle"]').click();
+  await page.waitForTimeout(250);
+  assert.ok((await page.textContent('#toasts')).includes('Bankdrücken: Gewichts-PR · 65 kg (bisher 60 kg)'));
+  assert.ok((await page.textContent('.ex-card >> nth=0')).includes('✓ 2/2'), 'fertige Übung klappt zu');
+  await page.locator('.ex-card >> nth=0').locator('[data-act="ex-toggle"]').click();
+  assert.ok((await page.textContent('.ex-card >> nth=0')).includes('Gewichts-PR · 65 kg'));
+  await layoutChecks(page, 'Training mit Sätzen');
+  // Entwurf übersteht Neuladen
+  await page.waitForTimeout(400);
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await tab(page, 'training');
+  const card = page.locator('.ex-card', { hasText: 'Bankdrücken' });
+  if (await card.locator('[data-act="ex-toggle"][aria-expanded="false"]').count()) await card.locator('[data-act="ex-toggle"]').click();
+  assert.equal(await setRow(page, 'Bankdrücken', 1).locator('[data-field="weight"]').inputValue(), '65');
+  assert.equal(await page.locator('.wk-day.is-sel .wk-mark').textContent(), '•');
+  // Abschließen
+  await page.click('[data-act="tr-finish"]');
+  await page.waitForSelector('.sheet.open[data-sheet="tr-after"]');
+  const after = await page.textContent('.sheet.open');
+  assert.ok(after.includes('Neue Bestwerte') && after.includes('Bankdrücken'));
+  assert.ok(/≈ \d/.test(after), 'Verbrauch geschätzt');
+  assert.ok(!/gefährlich|gesund|empfehl|Dosis/i.test(after));
+  await sheetBtn(page, 'Recap').click();
+  await page.waitForSelector('.sheet.open[data-sheet="recap"] [data-act="recap-share"]:not([disabled])', { timeout: 8000 });
+  await layoutChecks(page, 'Recap');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), sheetBtn(page, 'Teilen').click()]);
+  assert.match(dl.suggestedFilename(), /^glukolog-training-2026-12-03\.png$/);
+  await closeSheets(page);
+  assert.equal(await page.locator('.wk-day.is-sel .wk-mark').textContent(), '✓');
+  const stored = await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('sessions')).filter((s) => s.date === '2026-12-03'));
+  assert.equal(stored.length, 1);
+  assert.deepEqual(stored[0].entries.map((e) => e.sets.length), [2]);
+  const meta = await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getMeta('drafts')) || {});
+  assert.equal(Object.keys(meta).filter((k) => k.startsWith('2026-12-03')).length, 0, 'Entwurf nach dem Speichern weg');
+  // Statistik: Training
+  await tab(page, 'stats');
+  await page.click('[data-act="stats-area"][data-v="training"]');
+  await page.waitForTimeout(150);
+  const st = await page.textContent('#view');
+  assert.ok(st.includes('Konsistenz') && st.includes('Muskel-Heatmap') && st.includes('Verlauf je Übung'));
+  assert.equal(await page.locator('.line-chart').count(), 1);
+  await layoutChecks(page, 'Statistik Training');
+  await page.click('[data-act="info"][data-key-info="train-heatmap"]');
+  await page.waitForTimeout(350);
+  assert.ok((await page.textContent('.sheet.open')).includes('Quelle') || (await page.textContent('.sheet.open')).includes('Schoenfeld'));
+  assert.ok((await page.textContent('.sheet.open')).includes('ersetzt keinen Laborwert'));
+}, { clock: NOON, width: 320, scheme: 'dark' });
+
+await check('Training: alte Einheit bearbeiten ohne spätere Daten; krank eintragen; löschen mit Rückgängig', async (page) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const { Storage } = window.__GLUKOLOG__;
+    const ts = (d) => new Date(`${d}T18:00:00+01:00`).getTime();
+    const mk = (id, date, w) => ({ id, date, timestamp: ts(date), splitId: '', splitName: 'Ganzkörper', isRestDay: false, entries: [{ exerciseId: 'bench', machineId: 'm1', sets: [{ weight: w, reps: 5, type: 'normal', partials: 0, drops: [] }] }] });
+    await Storage.putMany('exercises', [{ id: 'bench', name: 'Bankdrücken', category: 'Brust' }]);
+    await Storage.putMany('machines', [{ id: 'm1', exerciseId: 'bench', name: 'Langhantel', setupNote: '', unit: 'kg' }]);
+    await Storage.putMany('sessions', [mk('early', '2026-11-19', 80), mk('mid', '2026-11-26', 85), mk('late', '2026-12-01', 100)]);
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await tab(page, 'training');
+  await page.click('[data-act="tr-week"][data-dir="-1"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-act="tr-day"][data-date="2026-11-26"]');
+  await page.waitForTimeout(150);
+  const t = await page.textContent('#view');
+  assert.ok(t.includes('Gespeichert'));
+  assert.ok(t.includes('Zuletzt (19.11.)'), 'Vorwert nur von früher');
+  assert.ok(!t.includes('100'), 'nichts von später');
+  assert.ok(t.includes('Gewichts-PR · 85 kg'), 'Bestwert gegen frühere Einheiten');
+  await setRow(page, 'Bankdrücken', 0).locator('[data-field="reps"]').fill('6');
+  await page.waitForTimeout(350);
+  assert.ok((await page.textContent('#view')).includes('Ungespeicherte Änderungen'));
+  await page.click('[data-act="tr-finish"]');
+  await page.waitForTimeout(300);
+  const mid = await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('sessions')).find((s) => s.id === 'mid'));
+  assert.equal(mid.entries[0].sets[0].reps, 6);
+  assert.equal(mid.date, '2026-11-26');
+  // heute krank
+  await page.click('[data-act="tr-today"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-act="tr-more"]');
+  await page.waitForTimeout(350);
+  await sheetBtn(page, 'Als krank eintragen').click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.wk-day.is-sel .wk-mark').textContent(), 'K');
+  assert.ok(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('sessions')).some((s) => s.date === '2026-12-03' && s.skipKind === 'sick')));
+  // Einheit löschen und zurückholen
+  await page.click('[data-act="tr-day"][data-date="2026-12-01"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-act="tr-more"]');
+  await page.waitForTimeout(350);
+  await sheetBtn(page, 'Einheit löschen').click();
+  await page.waitForTimeout(350);
+  await sheetBtn(page, 'Löschen').click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('sessions')).some((s) => s.id === 'late')), false);
+  await page.click('.toast [data-act="tr-undelete"]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(async () => (await window.__GLUKOLOG__.Storage.getAll('sessions')).some((s) => s.id === 'late')), true);
+  assert.equal(await page.locator('.wk-day.is-sel .wk-mark').textContent(), '✓');
+}, { clock: NOON });
+
 await check('Offline-Start über den Service Worker', async (page, ctx) => {
   await open(page);
   await page.evaluate(() => navigator.serviceWorker.ready);

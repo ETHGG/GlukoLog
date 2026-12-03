@@ -150,3 +150,33 @@ export function profileSvg(profile, settings, width = 360, height = 190) {
 }
 
 export const glucoseAxisValue = (v, unit) => fmtNum(toUnit(v, unit), unit === 'mmol' ? 1 : 0);
+
+/**
+ * Einfache Linie über die Zeit (z. B. e1RM je Einheit). points: [{ date: 'JJJJ-MM-TT', value }], älteste zuerst.
+ * Gibt SVG-Text zurück; die Zusammenfassung für VoiceOver steht im aria-label.
+ */
+export function lineSvg(points, { width = 360, height = 170, unit = '', label = 'Verlauf', digits = 1 } = {}) {
+  const pts = (points || []).filter((p) => Number.isFinite(p.value));
+  if (pts.length < 2) return '';
+  const padL = 40; const padR = 10; const padT = 12; const padB = 24;
+  const vals = pts.map((p) => p.value);
+  let lo = Math.min(...vals); let hi = Math.max(...vals);
+  if (hi - lo < 1) { lo -= 1; hi += 1; }
+  const span = hi - lo; lo -= span * 0.08; hi += span * 0.08;
+  const day = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const t0 = day(pts[0].date); const t1 = Math.max(day(pts[pts.length - 1].date), t0 + 86400000);
+  const x = (iso) => padL + ((day(iso) - t0) / (t1 - t0)) * (width - padL - padR);
+  const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (height - padT - padB);
+  const dfmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const first = pts[0]; const last = pts[pts.length - 1];
+  const summary = `${label}: ${pts.length} Einheiten, von ${fmtNum(first.value, digits)} ${unit} am ${dfmt(first.date)} bis ${fmtNum(last.value, digits)} ${unit} am ${dfmt(last.date)}, höchster Wert ${fmtNum(Math.max(...vals), digits)} ${unit}.`;
+  const out = [`<svg class="chart line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">`];
+  for (const v of [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1]) {
+    out.push(`<line class="grid" x1="${padL}" x2="${width - padR}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${padL - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${esc(fmtNum(v, v >= 100 ? 0 : digits))}</text>`);
+  }
+  out.push(`<polyline class="line" fill="none" points="${pts.map((p) => `${f1(x(p.date))},${f1(y(p.value))}`).join(' ')}"/>`);
+  for (const p of pts) out.push(`<circle class="pt" cx="${f1(x(p.date))}" cy="${f1(y(p.value))}" r="3"/>`);
+  out.push(`<text x="${padL}" y="${height - 6}">${esc(dfmt(first.date))}</text><text x="${width - padR}" y="${height - 6}" text-anchor="end">${esc(dfmt(last.date))}</text>`);
+  out.push('</svg>');
+  return out.join('');
+}

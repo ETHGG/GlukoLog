@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.3.2';
-export const APP_BUILD = '0.3.2';
+export const APP_VERSION = '0.4.0';
+export const APP_BUILD = '0.4.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -123,6 +123,23 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.4.0',
+    date: '2026-12-03',
+    items: [
+      'Neu: Tab Training – Wochenleiste mit Zeichen (✓ Training, • Entwurf, P Pause, – geskippt, K krank), Trainingstag aus deinem Plan, Sätze mit Gewicht oder Pin-Stufe, Wiederholungen, Teilwiederholungen, Aufwärm- und Drop-Sätzen.',
+      'Vorwerte stehen grau in den Feldern – leer abhaken übernimmt sie. Beim Nachtragen oder Bearbeiten zählen nur frühere Einheiten.',
+      'Bestwerte (Gewicht, e1RM, Pin-Stufe) mit Effekt und Meldung; die erste Einheit an einem Gerät ist der Ausgangswert.',
+      'Timer startet mit dem ersten Satz und hält nach 3,5 Stunden an; angefangene Einheiten bleiben auch nach dem Schließen der App erhalten.',
+      'Pause, geskippt oder krank eintragen; Einheiten löschen mit Rückgängig.',
+      'Blutzucker rund ums Training: letzter Wert davor, Knopf für den Wert danach – nur beschreibend.',
+      'Workout-Recap als Bild (3 Stile, Blutzucker vor/nach wahlweise) zum Teilen oder Speichern.',
+      'Mehr › Trainingsplan (Wochentage, Übungen per Ziehen sortieren, Ziel-Sätze, Wochenziele) und Übungen & Geräte (Grundausstattung, Einstellnotizen).',
+      'Statistik › Training: Konsistenz, Muskel-Heatmap, Verteilung der Sätze, Verlauf je Übung, Werte vor/nach Training, letzte Einträge mit geschätztem Verbrauch – jeweils mit Erklärung und Quelle.',
+      'IRONLOG-Backups mit Trainingsdaten werden vollständig übernommen.',
+      'Behoben: ein Fenster, das sofort wieder schloss, konnte kurz unsichtbar über der App liegen bleiben.'
+    ]
+  },
   {
     v: '0.3.2',
     date: '2026-12-03',

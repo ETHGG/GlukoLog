@@ -3,7 +3,9 @@
    app.js und die Bereichs-Module (Ernährung, Training, Körper …) teilen sich das.
    ========================================================================== */
 
-import { html, raw, icon, cls, todayIso, addDays, fmtDate, haptic, pad2 } from './utils.js';
+import { html, raw, icon, cls, todayIso, addDays, fmtDate, haptic, pad2, fmtTime } from './utils.js';
+import { HYPO_PLAN_HINT } from './constants.js';
+import { fmtGlucose, classify } from './glucose.js';
 import { Storage } from './storage.js';
 import { normSettings } from './settings.js';
 import { topSheet, closeSheet, toast } from './ui.js';
@@ -38,7 +40,20 @@ export const S = {
   nutriTemplates: [],
   foodDay: todayIso(),    // angezeigter Tag im Tab „Ernährung“
   foodQuery: '',
-  netDraft: null
+  netDraft: null,
+  drafts: null,           // Meta „drafts“ (Netto-Analyse, Trainings-Entwürfe)
+  bodyWeights: [],
+  exercises: [],
+  machines: [],
+  splits: [],
+  volumeTargets: {},
+  workoutDrafts: {},
+  draft: null,            // offener Trainingstag
+  trainingDay: null,
+  hmRange: 'week',
+  hmSel: null,
+  statsArea: 'glucose',   // Statistik: 'glucose' | 'training'
+  progressKey: null
 };
 /** data-act → Funktion(el, event). Jedes Modul trägt seine Aktionen hier ein. */
 export const Actions = {};
@@ -100,3 +115,23 @@ export function showFormError(msg) {
   el.hidden = false;
   haptic('warn');
 }
+
+/* ---------- Blutzucker-Bausteine (Heute, Training) ---------- */
+/** Ruhiger Hinweis unter der Unterzucker-Grenze – zeigt nur dein eigenes Vorgehen. */
+export function hypoBanner(reading) {
+  const st = S.settings;
+  if (!reading || reading.mgdl >= st.hypoLimit) return '';
+  return html`<section class="banner calm" data-key="hypo-banner" role="alert">${icon('alert')}<div class="banner-body">
+    <p class="banner-title">Wert unter deiner Unterzucker-Grenze (${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)})</p>
+    <p>${fmtGlucose(reading.mgdl, st.glucoseUnit, true)} um ${fmtTime(reading.ts)} Uhr.</p>
+    ${st.hypoPlan ? html`<p class="hypo-plan"><strong>Dein Vorgehen:</strong> ${st.hypoPlan}</p>` : html`<p>${HYPO_PLAN_HINT} <button type="button" class="link" data-act="open-hypo-plan">Jetzt eintragen</button></p>`}
+  </div></section>`;
+}
+
+export function zoneBadge(mgdl) {
+  const c = classify(mgdl, S.settings);
+  return html`<span class="zone zone-${c.zone}"><span aria-hidden="true">${c.symbol}</span> ${c.label}</span>`;
+}
+
+/** Erklärungen hinter den Info-Knöpfen: Formel und Quelle. Module tragen ihre Einträge hier ein. */
+export const INFO = {};

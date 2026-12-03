@@ -2,6 +2,28 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.4.0 – 03.12.2026 · Etappe 4: Training
+- Tab Training (aus IRONLOG übernommen und angepasst): Wochenleiste mit Zeichen statt nur Farbe (✓ • P – K),
+  Trainingstag aus dem Plan (Wochentage je Tag), Übungskarten mit Gerät (kg/Pin), Einstellnotiz, „Zuletzt“,
+  Sätzen (Gewicht, Wdh., Teilwiederholungen, Aufwärm-/Drop-Sätze), Fortschrittsring.
+- Vorwerte als Platzhalter, leer abhaken übernimmt sie; strikt nie von später (gleicher Tag: nur vorher gespeichert).
+- Bestwerte: Gewichts-/Stufen-PR und e1RM-PR (Brzycki ≤ 10 Wdh., Epley darüber, Schwelle 0,15 kg bzw. 0,5 %),
+  erste Einheit = Ausgangswert, Aufwärmsätze zählen nicht, gleiche Leistung im selben Training nur einmal.
+- Timer: Start mit erstem Satz, anhalten, von Hand, Kappung bei 3,5 h; Entwürfe in Meta „drafts“ (Schlüssel
+  JJJJ-MM-TT_splitId), gesichert beim Wechsel in den Hintergrund.
+- Pause/geskippt/krank, Löschen mit Rückgängig, Bearbeiten gespeicherter Einheiten mit Speichern/Verwerfen.
+- Blutzucker-Karte im Training (letzter Wert mit Symbol, Hypo-Hinweis mit eigenem Text), Knöpfe mit Kontext
+  „vor/nach Sport“.
+- Abschluss-Sheet (Sätze, Übungen, Dauer, Verbrauch ≈ (MET − 1) × kg × h, neue Bestwerte), Recap 1080 × 1350
+  in drei Stilen, Teilen direkt im Tippen, ein Export pro Tippen, sonst Download.
+- Mehr › Trainingsplan und › Übungen & Geräte; Sortieren per Ziehen; Wochenziele je Muskelgruppe.
+- Statistik › Training: Konsistenz (12 Wochen), Muskel-Heatmap, Drücken/Ziehen und Ober-/Unterkörper,
+  Verlauf je Übung (e1RM bzw. höchste Stufe), Werte vor/nach Training (auch im Bereich Blutzucker), Verlauf.
+- Schema nur erweitert (Split-Feld „weekdays“ optional); IRONLOG-Backups bleiben importierbar.
+- Korrektur: Sheets, die vor dem ersten Bild geschlossen werden, bekommen kein „open“ mehr (kein Geister-Sheet).
+- Tests: tests/training.test.mjs (e1RM, PR-Regeln, Vorwerte, Wochentage inkl. Sommerzeit, Verbrauch, Timer,
+  Entwürfe, Konsistenz, Blutzucker rund ums Training, IRONLOG-Rundreise) und zwei Browser-Tests (320 pt dunkel).
+
 ## 0.3.2 – 03.12.2026 · Korrektur
 - Barcode: sehr schnelle Antwort von Open Food Facts kam an, bevor das Warte-Sheet als „offen“ markiert war, und wurde verworfen. Der Zustand wird jetzt über onClose verfolgt.
 

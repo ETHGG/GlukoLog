@@ -23,8 +23,14 @@ import { parseGlucoseCsv, dedupeAgainst } from './csv.js';
 import { dayCurveSvg, dayCurveSummary, tirBarSvg, profileSvg } from './charts.js';
 import { normFoodList, normEntryList, normGoalList, normTemplateList, valuesFor, sumEntries } from './nutrition.js';
 import { viewFood, foodDayKv, mealReactionCard } from './view-food.js';
+import { normSession, dedupeById, sortSessions } from './training-math.js';
+import { loadTraining } from './training-state.js';
+import { viewPlan, viewLibrary, initDragSort } from './view-plan.js';
+import { viewTraining, flushTrainingDrafts, cancelTrainingDrafts } from './view-training.js';
+import { viewTrainingStats, trainingGlucoseCard } from './view-stats-training.js';
 import {
-  S, Actions, render, setRenderer, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, navRow, updateDaily, nowTime, dayLabel
+  S, Actions, render, setRenderer, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, navRow, updateDaily, nowTime, dayLabel,
+  hypoBanner, zoneBadge, INFO
 } from './core.js';
 import {
   openSheet, closeSheet, closeAllSheets, refreshSheet, topSheet, confirmDialog, toast,
@@ -55,7 +61,12 @@ async function loadAll() {
   S.nutriTemplates = normTemplateList(meta.nutriTemplates);
   S.drafts = meta.drafts || null;
   S.labValues = Array.isArray(meta.labValues) ? meta.labValues : [];
+  S.bodyWeights = Array.isArray(meta.bodyWeights) ? meta.bodyWeights : [];
   await loadRecords();
+  await loadTraining(meta);
+  // Offener Trainingstag: unveränderte Ansicht neu aufbauen; bearbeitete Einheit, die es nicht mehr gibt, verwerfen
+  const d = S.draft;
+  if (d && ((d.editingSessionId && (!d.editDirty || !S.sessions.some((x) => x.id === d.editingSessionId))) || (!d.editingSessionId && !d.touched))) S.draft = null;
   await refreshCounts(meta);
   return meta;
 }
@@ -66,7 +77,7 @@ async function loadRecords() {
   S.vitals = (await Storage.getAll('vitals')).sort((a, b) => a.ts - b.ts);
   S.medlog = (await Storage.getAll('medlog')).sort((a, b) => a.ts - b.ts);
   S.daily = new Map((await Storage.getAll('daily')).map((d) => [d.date, d]));
-  S.sessions = await Storage.getAll('sessions');
+  S.sessions = sortSessions(dedupeById((await Storage.getAll('sessions')).map(normSession).filter(Boolean)));
 }
 
 async function refreshCounts(meta = null) {
@@ -104,7 +115,7 @@ async function takeSnapshot(reason, toBuild = APP_BUILD) {
 
 /* ---------- Kopfzeile & Tabs ---------- */
 const TAB_TITLES = { today: 'Heute', food: 'Ernährung', training: 'Training', stats: 'Statistik', more: 'Mehr' };
-const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup' };
+const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte' };
 
 function renderTopbar() {
   const title = S.sub ? SUB_TITLES[S.sub] : TAB_TITLES[S.tab];
@@ -126,9 +137,11 @@ function renderView() {
   let out;
   if (S.tab === 'more' && S.sub === 'settings') out = viewSettings();
   else if (S.tab === 'more' && S.sub === 'data') out = viewData();
+  else if (S.tab === 'more' && S.sub === 'plan') out = viewPlan();
+  else if (S.tab === 'more' && S.sub === 'library') out = viewLibrary();
   else if (S.tab === 'today') out = viewToday();
   else if (S.tab === 'food') out = moduleOn(S.settings, 'nutrition') ? viewFood() : viewPlaceholder('food');
-  else if (S.tab === 'training') out = viewPlaceholder('training');
+  else if (S.tab === 'training') out = moduleOn(S.settings, 'training') ? viewTraining() : viewPlaceholder('training');
   else if (S.tab === 'stats') out = viewStats();
   else out = viewMore();
   patch(view, out);
@@ -153,20 +166,6 @@ function backupReminder() {
 
 /* ---------- Heute ---------- */
 
-function hypoBanner(reading) {
-  const st = S.settings;
-  if (!reading || reading.mgdl >= st.hypoLimit) return '';
-  return html`<section class="banner calm" data-key="hypo-banner" role="alert">${icon('alert')}<div class="banner-body">
-    <p class="banner-title">Wert unter deiner Unterzucker-Grenze (${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)})</p>
-    <p>${fmtGlucose(reading.mgdl, st.glucoseUnit, true)} um ${fmtTime(reading.ts)} Uhr.</p>
-    ${st.hypoPlan ? html`<p class="hypo-plan"><strong>Dein Vorgehen:</strong> ${st.hypoPlan}</p>` : html`<p>${HYPO_PLAN_HINT} <button type="button" class="link" data-act="open-hypo-plan">Jetzt eintragen</button></p>`}
-  </div></section>`;
-}
-
-function zoneBadge(mgdl) {
-  const c = classify(mgdl, S.settings);
-  return html`<span class="zone zone-${c.zone}"><span aria-hidden="true">${c.symbol}</span> ${c.label}</span>`;
-}
 
 function dayMarkers(iso) {
   const out = [];
@@ -318,7 +317,12 @@ const latestLab = (type) => S.labValues.filter((l) => l.type === type).sort((a, 
 /* ---------- Statistik › Blutzucker ---------- */
 function viewStats() {
   const st = S.settings;
-  if (!moduleOn(st, 'glucose')) return viewPlaceholder('stats');
+  const gl = moduleOn(st, 'glucose');
+  const tr = moduleOn(st, 'training');
+  if (!gl && !tr) return viewPlaceholder('stats');
+  const area = !gl ? 'training' : (!tr ? 'glucose' : S.statsArea);
+  const seg = gl && tr ? html`<div class="seg stats-area" role="group" aria-label="Bereich" data-key="stats-area"><button type="button" data-act="stats-area" data-v="glucose" aria-pressed="${String(area === 'glucose')}">Blutzucker</button><button type="button" data-act="stats-area" data-v="training" aria-pressed="${String(area === 'training')}">Training</button></div>` : '';
+  if (area === 'training') return html`${pageHead('Statistik', 'Training')}${seg}${viewTrainingStats()}<p class="disclaimer">${NOT_MEDICAL}</p>`;
   const days = S.kpiDays;
   const [from, to] = periodRange(days);
   const inRange = S.glucose.filter((r) => r.ts >= from && r.ts <= to);
@@ -326,7 +330,8 @@ function viewStats() {
   const prof = dailyProfile(s.basis === 'sensor' ? inRange.filter((r) => r.source === 'sensor') : inRange);
   const hypos = hypoEvents(inRange, st.hypoLimit);
   return html`
-    ${pageHead('Statistik', 'Blutzucker · weitere Bereiche folgen mit Etappe 6')}
+    ${pageHead('Statistik', 'Blutzucker')}
+    ${seg}
     ${glucoseKpiCard('stats')}
     <section class="card" data-key="profile-card" aria-labelledby="h-prof">
       <h2 class="card-title" id="h-prof">${icon('clock')}<span class="grow">Tagesprofil</span>${infoBtn('profile')}</h2>
@@ -339,6 +344,7 @@ function viewStats() {
         : html`<p class="muted">Keine Werte unter ${fmtGlucose(st.hypoLimit, st.glucoseUnit, true)} im Zeitraum.</p>`}
     </section>
     ${moduleOn(st, 'nutrition') ? mealReactionCard(from, to) : ''}
+    ${tr ? trainingGlucoseCard(tsToIso(from), tsToIso(to)) : ''}
     <p class="disclaimer">${NOT_MEDICAL}</p>`;
 }
 
@@ -399,12 +405,12 @@ Actions.later = (el) => toast(`Kommt mit ${el.dataset.later}.`);
 
 /* ---------- Blutzucker eintragen / bearbeiten ---------- */
 
-function openGlucoseSheet(rec = null) {
+function openGlucoseSheet(rec = null, opts = {}) {
   const st = S.settings;
   const unit = st.glucoseUnit;
-  const iso = rec ? tsToIso(rec.ts) : S.day;
-  const time = rec ? fmtTime(rec.ts) : (S.day === todayIso() ? nowTime() : '12:00');
-  Form.values = { context: rec ? rec.context || '' : guessContext() };
+  const iso = rec ? tsToIso(rec.ts) : (isValidIso(opts.date) ? opts.date : S.day);
+  const time = rec ? fmtTime(rec.ts) : (iso === todayIso() ? nowTime() : (opts.time || '12:00'));
+  Form.values = { context: rec ? rec.context || '' : (opts.context || guessContext()) };
   openSheet({
     id: 'glucose',
     title: rec ? 'Blutzucker bearbeiten' : 'Blutzucker eintragen',
@@ -428,7 +434,7 @@ function guessContext() {
   if (h >= 0 && h < 5) return 'night';
   return '';
 }
-Actions['glucose-new'] = () => { closeSheetIf('quick'); openGlucoseSheet(null); };
+Actions['glucose-new'] = (el) => { closeSheetIf('quick'); openGlucoseSheet(null, el && el.dataset ? { context: el.dataset.context || '', date: el.dataset.date || '', time: el.dataset.time || '' } : {}); };
 Actions['glucose-edit'] = (el) => { const r = S.glucose.find((x) => x.id === el.dataset.id); if (r) openGlucoseSheet(r); };
 
 Actions['glucose-save'] = async (el) => {
@@ -676,11 +682,12 @@ function viewMore() {
     ${isStandalone() ? '' : html`<div class="banner info" data-key="install-hint">${icon('phone')}<div class="banner-body"><p class="banner-title">Zum Home-Bildschirm hinzufügen</p><p>Dann startet GlukoLog wie eine App und Safari löscht deine Daten nicht nach 7 Tagen ohne Besuch.</p><button type="button" class="link" data-act="open-install">So geht’s</button></div></div>`}
     <div class="list" data-key="more-main">
       ${navRow({ act: 'go-sub', data: { sub: 'settings' }, iconName: 'gear', title: 'Einstellungen', sub: 'Steckbrief, Zielwerte, Module, Erscheinungsbild', color: '#8e8e93' })}
+      ${moduleOn(S.settings, 'training') ? navRow({ act: 'go-sub', data: { sub: 'plan' }, iconName: 'calendar', title: 'Trainingsplan', sub: S.splits.length ? `${S.splits.length} ${S.splits.length === 1 ? 'Trainingstag' : 'Trainingstage'} im Plan` : 'Noch kein Plan', color: '#34c759' }) : ''}
+      ${moduleOn(S.settings, 'training') ? navRow({ act: 'go-sub', data: { sub: 'library' }, iconName: 'dumbbell', title: 'Übungen & Geräte', sub: `${S.exercises.length} ${S.exercises.length === 1 ? 'Übung' : 'Übungen'}`, color: '#30b0c7' }) : ''}
       ${navRow({ act: 'go-sub', data: { sub: 'data' }, iconName: 'database', title: 'Daten & Backup', sub: S.lastBackupAt ? `Letztes Backup ${fmtDate(todayLocal(S.lastBackupAt), 'numeric')}` : 'Noch kein Backup', color: '#0a84ff' })}
     </div>
     <div class="section-label">Kommt in späteren Etappen</div>
     <div class="list" data-key="more-later">
-      <div class="row"><span class="row-icon" style="background:#34c759">${icon('dumbbell')}</span><span class="row-main"><span class="row-title">Trainingsplan</span><span class="row-sub">Etappe 4</span></span></div>
       <div class="row"><span class="row-icon" style="background:#ff2d55">${icon('pill')}</span><span class="row-main"><span class="row-title">Medikamente & Supplements</span><span class="row-sub">Etappe 5</span></span></div>
       <div class="row"><span class="row-icon" style="background:#5856d6">${icon('chart')}</span><span class="row-main"><span class="row-title">Arztbericht</span><span class="row-sub">Etappe 6 · Vorgabe ${S.settings.reportDays} Tage</span></span></div>
     </div>
@@ -966,7 +973,7 @@ Actions['set-accent'] = (el) => saveSettings({ ...S.settings, accent: el.dataset
 /* ---------- Infos ---------- */
 const infoBtn = (k) => infoButton(k, `Erklärung: ${INFO[k].title}`);
 const LAB_NOTE = 'Rechenwert aus deinen eingetragenen Daten – ersetzt keinen Laborwert und keine ärztliche Auswertung.';
-const INFO = {
+Object.assign(INFO, {
   tir: {
     title: 'Zeit im Zielbereich (TIR)',
     text: [
@@ -1026,7 +1033,7 @@ const INFO = {
     title: 'HbA1c (Laborwert)',
     text: ['Hier trägst du den HbA1c aus deinem Laborbefund ein. GlukoLog rechnet damit nichts aus, sondern zeigt ihn neben deinen eigenen Werten an. Das Ziel 7,0 % hast du selbst genannt.']
   }
-};
+});
 Actions.info = (el) => {
   const i = INFO[el.dataset.keyInfo];
   if (!i) return;
@@ -1217,19 +1224,13 @@ Actions['reset-all'] = async () => {
   if (!one) return;
   const two = await confirmDialog({ title: 'Wirklich alles löschen?', message: 'Das kann nicht rückgängig gemacht werden. Hast du ein Backup?', ok: 'Endgültig löschen', danger: true });
   if (!two) return;
+  cancelTrainingDrafts();
   await Storage.clearAll();
   try { localStorage.removeItem(THEME_KEY); } catch (_) { /* egal */ }
-  // Auch im Arbeitsspeicher alles zurück
-  S.settings = normSettings(null);
-  S.lastBackupAt = null;
-  S.seenChangelog = null;
-  S.snapshot = null;
-  S.importPreview = null;
-  S.sub = null;
-  S.tab = 'today';
-  await Storage.setMeta('settings', S.settings);
+  // Auch im Arbeitsspeicher alles zurück (loadAll liest die nun leere Datenbank)
+  Object.assign(S, { importPreview: null, csv: null, netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
+  await loadAll();
   await Storage.setMeta('appBuild', APP_BUILD);
-  await refreshCounts();
   applyTheme();
   closeAllSheets();
   render();
@@ -1333,6 +1334,9 @@ async function boot() {
   document.addEventListener('change', onEvent);
   document.addEventListener('input', onInput);
   window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushTrainingDrafts(); });
+  window.addEventListener('pagehide', () => flushTrainingDrafts());
+  initDragSort();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && topSheet()) closeSheet(); });
   render();
   registerSW();

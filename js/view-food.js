@@ -5,6 +5,7 @@
    werden maskiert – auch in title und aria-label.
    ========================================================================== */
 
+import { isTrainingDay } from './training-state.js';
 import { html, raw, icon, fmtNum, fmtInt, parseNum, numToInput, todayIso, addDays, fmtDate, uid, haptic, TIME_RE, plural, debounce } from './utils.js';
 import { Storage } from './storage.js';
 import { moduleOn } from './settings.js';
@@ -43,10 +44,7 @@ async function saveNetDraft(d) {
 const counts = () => { S.counts.nutriFoods = S.nutriFoods.length; S.counts.nutriLog = S.nutriLog.length; S.counts.nutriTemplates = S.nutriTemplates.length; };
 
 /* ---------- Tag & Ziele ---------- */
-/** Trainingstag: eine Einheit mit Übungen an diesem Tag (Plan folgt mit Etappe 4). */
-export function isTrainingDay(date) {
-  return S.sessions.some((s) => s.date === date && !s.isRestDay && Array.isArray(s.entries || s.exercises) && (s.entries || s.exercises).length > 0);
-}
+export { isTrainingDay };
 export const dayEntries = (date) => S.nutriLog.filter((e) => e.date === date);
 export function daySummary(date, exceptId = null) {
   const sum = sumEntries(dayEntries(date).filter((e) => e.id !== exceptId));

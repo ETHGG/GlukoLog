@@ -27,6 +27,7 @@ export function openSheet(opts) {
   renderSheet(entry);
   attachDrag(entry);
   requestAnimationFrame(() => {
+    if (!sheets.includes(entry)) return;   // schon wieder geschlossen (z. B. sehr schnelle Antwort): kein Geister-Blatt
     scrim.classList.add('open');
     el.classList.add('open');
     const first = el.querySelector('[autofocus]');
