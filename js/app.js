@@ -5,7 +5,7 @@
    ========================================================================== */
 
 import {
-  APP_VERSION, APP_BUILD, MODULES, ACCENTS, APPEARANCES, THEME_KEY, SOURCE_LABEL, HYPO_PLAN_HINT, NOT_MEDICAL,
+  APP_VERSION, APP_BUILD, MODULES, ACCENTS, APPEARANCES, THEME_KEY, SOURCE_LABEL, SOURCE_SHORT, HYPO_PLAN_HINT, NOT_MEDICAL,
   CHANGELOG, STORE_LABELS, RECORD_STORES, LIMITS, DAY_MS
 } from './constants.js';
 import {
@@ -20,7 +20,7 @@ import {
   dailyProfile, trendArrow, readingsOn, latestReading, demoReadings
 } from './glucose.js';
 import { parseGlucoseCsv, dedupeAgainst, OUT_NOTE } from './csv.js';
-import { dayCurveSvg, dayCurveSummary, tirBarSvg, profileSvg } from './charts.js';
+import { dayCurveSvg, dayCurveSummary, tirBarSvg, profileSvg, initChartTips } from './charts.js';
 import { normFoodList, normEntryList, normGoalList, normTemplateList, valuesFor, sumEntries } from './nutrition.js';
 import { viewFood, foodDayKv, mealReactionCard } from './view-food.js';
 import { normSession, dedupeById, sortSessions } from './training-math.js';
@@ -124,6 +124,7 @@ async function takeSnapshot(reason, toBuild = APP_BUILD) {
 
 /* ---------- Kopfzeile & Tabs ---------- */
 const TAB_TITLES = { today: 'Heute', food: 'Ernährung', training: 'Training', stats: 'Statistik', more: 'Mehr' };
+/** Kurzform der Quelle für Listenzeilen (die ausführliche Quelle steht im Zielwerte-Blatt). */
 const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte', body: 'Körper & Gewicht', health: 'Gesundheit', report: 'Arztbericht', help: 'Hilfe' };
 
 function renderTopbar() {
@@ -217,7 +218,7 @@ function viewToday() {
   const vit = S.vitals.filter((v) => tsToIso(v.ts) === iso).sort((a, b) => a.ts - b.ts);
   return html`
     <div class="today-head" data-key="today-head">
-      <div class="grow"><h1 class="page-title">${dayLabel(iso)}</h1><p class="page-sub" style="margin:0">${fmtDate(iso, 'long')}</p></div>
+      <div class="grow"><h1 class="page-title">${dayLabel(iso)}</h1><p class="page-sub" style="margin:0">${fmtDate(iso, iso.slice(0, 4) === todayIso().slice(0, 4) ? 'full' : 'long')}</p></div>
       <div class="day-nav">
         <button type="button" class="icon-btn" data-act="day-prev" aria-label="Vortag">${icon('back')}</button>
         ${isToday ? '' : html`<button type="button" class="icon-btn" data-act="day-today" aria-label="Zu heute">Heute</button>`}
@@ -238,7 +239,7 @@ function viewToday() {
             <span class="hero-unit">${unitLabel(unit)}${trend ? html` <span class="trend" title="${trend.label}">${trend.arrow}</span>` : ''}</span>
             <span class="hero-meta">${zoneBadge(latestToday.mgdl)} <span class="muted">um ${fmtTime(latestToday.ts)} Uhr${latestToday.context ? ` · ${contextName(latestToday.context)}` : ''}</span></span>
           </button>
-          ${trend ? html`<p class="hint" style="margin:4px 0 0">Trendpfeil aus den Sensorwerten ${infoBtn('trend')}</p>` : ''}` : html`<div class="empty" style="padding:8px 8px 12px"><p>${isToday ? 'Heute noch kein Wert.' : 'An diesem Tag kein Wert.'}</p><button type="button" class="btn primary" data-act="glucose-new">${icon('plus')}<span>Blutzucker eintragen</span></button></div>`}
+          ${trend ? html`<p class="hint" style="margin:4px 0 0">Trendpfeil aus den Sensorwerten${infoBtn('trend')}</p>` : ''}` : html`<div class="empty" style="padding:8px 8px 12px"><p>${isToday ? 'Heute noch kein Wert.' : 'An diesem Tag kein Wert.'}</p><button type="button" class="btn primary" data-act="glucose-new">${icon('plus')}<span>Blutzucker eintragen</span></button></div>`}
         <figure class="chart-wrap" style="margin:8px 0 0">
           ${raw(dayCurveSvg({ readings: dayReadings, dayIso: iso, settings: st, markers }))}
           <figcaption class="sr-only">${dayCurveSummary({ readings: dayReadings, settings: st, markers })}</figcaption>
@@ -256,9 +257,9 @@ function viewToday() {
       <h2 class="card-title" id="h-day">${icon('today')}<span class="grow">Tageskarte</span></h2>
       <div class="kv">
         ${moduleOn(st, 'glucose') ? html`
-          <div class="kv-item"><div class="kv-label">${dayStats.basis === 'sensor' ? 'Zeit im Zielbereich' : 'Im Zielbereich'} ${infoBtn('tir')}</div><div class="kv-value">${dayStats.n ? `${fmtNum(dayStats.tir, 0)} %` : '–'}</div><div class="kv-sub">${dayStats.n ? (dayStats.basis === 'sensor' ? 'der Sensorzeit' : `von ${dayStats.n} ${dayStats.n === 1 ? 'Messung' : 'Messungen'}`) : 'keine Werte'}</div></div>
-          <div class="kv-item"><div class="kv-label">Mittelwert ${infoBtn('mean')}</div><div class="kv-value">${dayStats.n ? fmtGlucose(dayStats.mean, unit) : '–'}</div><div class="kv-sub">${unitLabel(unit)}</div></div>
-          <div class="kv-item"><div class="kv-label">Unterzuckerungen ${infoBtn('hypo-events')}</div><div class="kv-value">${fmtInt(hypos.length)}</div><div class="kv-sub">unter ${fmtGlucose(st.hypoLimit, unit, true)}</div></div>` : ''}
+          <div class="kv-item"><div class="kv-label">${dayStats.basis === 'sensor' ? 'Zeit im Zielbereich' : 'Im Zielbereich'}${infoBtn('tir')}</div><div class="kv-value">${dayStats.n ? `${fmtNum(dayStats.tir, 0)} %` : '–'}</div><div class="kv-sub">${dayStats.n ? (dayStats.basis === 'sensor' ? 'der Sensorzeit' : `von ${dayStats.n} ${dayStats.n === 1 ? 'Messung' : 'Messungen'}`) : 'keine Werte'}</div></div>
+          <div class="kv-item"><div class="kv-label">Mittelwert${infoBtn('mean')}</div><div class="kv-value">${dayStats.n ? fmtGlucose(dayStats.mean, unit) : '–'}</div><div class="kv-sub">${unitLabel(unit)}</div></div>
+          <div class="kv-item"><div class="kv-label">Unterzuckerungen${infoBtn('hypo-events')}</div><div class="kv-value">${fmtInt(hypos.length)}</div><div class="kv-sub">unter ${fmtGlucose(st.hypoLimit, unit, true)}</div></div>` : ''}
         ${moduleOn(st, 'nutrition') ? html`<div class="kv-item"><div class="kv-label">Kohlenhydrate</div><div class="kv-value">${food.n ? `${fmtInt(food.carbs)} g` : '–'}</div><div class="kv-sub">${food.n ? `${fmtInt(food.kcal)} kcal${food.goalCarbs ? ` · Ziel ${fmtInt(food.goalCarbs)} g KH` : ''}` : 'noch nichts eingetragen'}</div></div>` : ''}
         ${moduleOn(st, 'water') ? html`<div class="kv-item"><div class="kv-label">Wasser</div><div class="kv-value">${fmtInt(daily.waterMl || 0)} ml</div><div class="kv-sub">${st.waterGoalMl ? `Ziel ${fmtInt(st.waterGoalMl)} ml` : ''}</div>
           <div class="mini-btns"><button type="button" class="chip" data-act="water-add" data-ml="250">+250</button><button type="button" class="chip" data-act="water-add" data-ml="500">+500</button></div></div>` : ''}
@@ -309,16 +310,16 @@ function glucoseKpiCard(where) {
         <div class="tir-wrap">${raw(tirBarSvg(s))}</div>
         <p class="sr-only">Im Zielbereich ${pct(s.tir)}, darunter ${pct(s.tbr)}, darüber ${pct(s.tar)}.</p>
         <table class="kpi-table">
-          <tr><th scope="row">Im Zielbereich (${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit)}) ${infoBtn('tir')}</th><td><span class="lg lg-in" aria-hidden="true">●</span> ${pct(s.tir)}</td></tr>
-          <tr><th scope="row">Unter Zielbereich ${infoBtn('tbr')}</th><td><span class="lg lg-low" aria-hidden="true">▼</span> ${pct(s.tbr)}</td></tr>
+          <tr><th scope="row">Im Zielbereich (${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit)})${infoBtn('tir')}</th><td><span class="lg lg-in" aria-hidden="true">●</span> ${pct(s.tir)}</td></tr>
+          <tr><th scope="row">Unter Zielbereich${infoBtn('tbr')}</th><td><span class="lg lg-low" aria-hidden="true">▼</span> ${pct(s.tbr)}</td></tr>
           <tr><th scope="row">davon unter ${fmtGlucose(54, unit)}</th><td>${pct(s.tbr54)}</td></tr>
-          <tr><th scope="row">Über Zielbereich ${infoBtn('tir')}</th><td><span class="lg lg-high" aria-hidden="true">▲</span> ${pct(s.tar)}</td></tr>
+          <tr><th scope="row">Über Zielbereich${infoBtn('tir')}</th><td><span class="lg lg-high" aria-hidden="true">▲</span> ${pct(s.tar)}</td></tr>
           <tr><th scope="row">davon über ${fmtGlucose(250, unit)}</th><td>${pct(s.tar250)}</td></tr>
-          <tr><th scope="row">Mittelwert ${infoBtn('mean')}</th><td>${fmtGlucose(s.mean, unit, true)}</td></tr>
-          <tr><th scope="row">Standardabweichung ${infoBtn('sd')}</th><td>${s.sd === null ? '–' : fmtGlucose(s.sd, unit, true)}</td></tr>
-          <tr><th scope="row">Variationskoeffizient ${infoBtn('cv')}</th><td>${s.cv === null ? '–' : `${fmtNum(s.cv, 1)} %`}</td></tr>
-          <tr><th scope="row">Geschätzter HbA1c (GMI) ${infoBtn('gmi')}</th><td>${s.gmi === null ? html`<span class="muted small">${s.gmiReason}</span>` : `${fmtNum(s.gmi, 1)} %`}</td></tr>
-          <tr><th scope="row">Labor-HbA1c ${infoBtn('hba1c')}</th><td>${lab ? html`${fmtNum(lab.value, 1)} %<span class="muted small kpi-sub">${fmtDate(lab.date, 'numeric')}</span>` : html`<span class="muted small">noch keiner</span>`}</td></tr>
+          <tr><th scope="row">Mittelwert${infoBtn('mean')}</th><td>${fmtGlucose(s.mean, unit, true)}</td></tr>
+          <tr><th scope="row">Standardabweichung${infoBtn('sd')}</th><td>${s.sd === null ? '–' : fmtGlucose(s.sd, unit, true)}</td></tr>
+          <tr><th scope="row">Variationskoeffizient${infoBtn('cv')}</th><td>${s.cv === null ? '–' : `${fmtNum(s.cv, 1)} %`}</td></tr>
+          <tr><th scope="row">Geschätzter HbA1c (GMI)${infoBtn('gmi')}</th><td>${s.gmi === null ? html`<span class="muted small">${s.gmiReason}</span>` : `${fmtNum(s.gmi, 1)} %`}</td></tr>
+          <tr><th scope="row">Labor-HbA1c${infoBtn('hba1c')}</th><td>${lab ? html`${fmtNum(lab.value, 1)} %<span class="muted small kpi-sub">${fmtDate(lab.date, 'numeric')}</span>` : html`<span class="muted small">noch keiner</span>`}</td></tr>
         </table>`}
       <div class="btn-row" style="margin-top:12px">
         <button type="button" class="btn" data-act="lab-new"><span>Laborwert eintragen</span></button>
@@ -755,12 +756,12 @@ function viewSettings() {
 
     <div class="section-label">Zielwerte</div>
     <div class="list" data-key="set-targets">
-      ${navRow({ act: 'open-targets', iconName: 'target', title: 'Blutzucker-Zielbereich', sub: SOURCE_LABEL[st.targetSource], value: `${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit)}`, color: '#34c759' })}
-      ${navRow({ act: 'open-targets', iconName: 'alert', title: 'Unterzucker-Grenze', sub: SOURCE_LABEL[st.hypoSource], value: `unter ${fmtGlucose(st.hypoLimit, unit)}`, color: '#ff3b30' })}
+      ${navRow({ act: 'open-targets', iconName: 'target', title: 'Blutzucker-Zielbereich', sub: SOURCE_SHORT[st.targetSource], value: `${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit)}`, color: '#34c759' })}
+      ${navRow({ act: 'open-targets', iconName: 'alert', title: 'Unterzucker-Grenze', sub: SOURCE_SHORT[st.hypoSource], value: `unter ${fmtGlucose(st.hypoLimit, unit)}`, color: '#ff3b30' })}
       ${navRow({ act: 'open-hypo-plan', iconName: 'edit', title: 'Vorgehen bei Unterzucker', sub: st.hypoPlan ? st.hypoPlan : HYPO_PLAN_HINT, color: '#ff9500' })}
-      ${navRow({ act: 'open-targets', iconName: 'drop', title: 'HbA1c-Ziel', sub: st.hba1cTarget === null ? 'noch keins' : SOURCE_LABEL[st.hba1cTargetSource], value: st.hba1cTarget === null ? '–' : `${fmtNum(st.hba1cTarget, 1)} %`, color: '#5856d6' })}
-      ${navRow({ act: 'open-targets', iconName: 'heart', title: 'Blutdruck-Ziel', sub: st.bpTargetSys === null ? 'noch keins – Werte ohne Einordnung' : `${SOURCE_LABEL[st.bpTargetSource] || 'selbst genannt'} · Messungen werden dagegen eingeordnet`, value: st.bpTargetSys === null ? '–' : `${st.bpTargetSys}/${st.bpTargetDia}`, color: '#ff2d55' })}
-      ${navRow({ act: 'open-targets', iconName: 'water', title: 'Tagesziele', sub: 'Wasser und Schritte', value: `${st.waterGoalMl === null ? '–' : `${fmtInt(st.waterGoalMl)} ml`} · ${st.stepsGoal === null ? '–' : fmtInt(st.stepsGoal)}`, color: '#0a84ff' })}
+      ${navRow({ act: 'open-targets', iconName: 'drop', title: 'HbA1c-Ziel', sub: st.hba1cTarget === null ? 'noch keins' : SOURCE_SHORT[st.hba1cTargetSource], value: st.hba1cTarget === null ? '–' : `${fmtNum(st.hba1cTarget, 1)} %`, color: '#5856d6' })}
+      ${navRow({ act: 'open-targets', iconName: 'heart', title: 'Blutdruck-Ziel', sub: st.bpTargetSys === null ? 'noch keins – Werte ohne Einordnung' : `${SOURCE_SHORT[st.bpTargetSource] || 'selbst genannt'} · Messungen werden dagegen eingeordnet`, value: st.bpTargetSys === null ? '–' : `${st.bpTargetSys}/${st.bpTargetDia}`, color: '#ff2d55' })}
+      ${navRow({ act: 'open-targets', iconName: 'water', title: 'Tagesziele', sub: `Wasser ${st.waterGoalMl === null ? '–' : `${fmtInt(st.waterGoalMl)} ml`} · Schritte ${st.stepsGoal === null ? '–' : fmtInt(st.stepsGoal)}`, color: '#0a84ff' })}
     </div>
 
     <div class="section-label">Einheiten</div>
@@ -1011,7 +1012,8 @@ Actions['set-appearance'] = (el) => saveSettings({ ...S.settings, appearance: el
 Actions['set-accent'] = (el) => saveSettings({ ...S.settings, accent: el.dataset.value });
 
 /* ---------- Infos ---------- */
-const infoBtn = (k) => infoButton(k, `Erklärung: ${INFO[k].title}`);
+// Geschütztes Leerzeichen davor: der Info-Knopf bricht nie allein in eine neue Zeile.
+const infoBtn = (k) => html`\u00a0${infoButton(k, `Erklärung: ${INFO[k].title}`)}`;
 const LAB_NOTE = 'Rechenwert aus deinen eingetragenen Daten – ersetzt keinen Laborwert und keine ärztliche Auswertung.';
 Object.assign(INFO, {
   tir: {
@@ -1289,7 +1291,7 @@ Actions['reset-all'] = async () => {
   await Storage.clearAll();
   try { localStorage.removeItem(THEME_KEY); } catch (_) { /* egal */ }
   // Auch im Arbeitsspeicher alles zurück (loadAll liest die nun leere Datenbank)
-  Object.assign(S, { importPreview: null, csv: null, hi: null, medDay: null, wgEdit: null, weightGoals: null, medications: [], netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, introStep: 0, helpOpen: null, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
+  Object.assign(S, { importPreview: null, csv: null, hi: null, medDay: null, wgEdit: null, weightGoals: null, medications: [], netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, introStep: 0, helpOpen: null, mealAll: false, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
   await loadAll();
   await Storage.setMeta('appBuild', APP_BUILD);
   applyTheme();
@@ -1378,6 +1380,14 @@ function onScroll() {
 
 /* ---------- Start ---------- */
 async function boot() {
+  initChartTips();
+  // Diagramme sind auf die Kartenbreite gerechnet: bei Drehen/Größenänderung neu zeichnen
+  let rsT = null;
+  let rsW = document.documentElement.clientWidth;
+  window.addEventListener('resize', () => {
+    clearTimeout(rsT);
+    rsT = setTimeout(() => { const w = document.documentElement.clientWidth; if (w !== rsW) { rsW = w; render(); } }, 200);
+  });
   // Farbschema hat das Start-Skript (theme-boot.js) schon gesetzt – erst nach dem Laden erneut anwenden
   await Storage.init();
   Storage.onWriteError = () => toast('Speichern fehlgeschlagen – ist der Gerätespeicher voll?');

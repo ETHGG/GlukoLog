@@ -10,7 +10,7 @@ import { html, raw, icon, fmtNum, fmtInt, parseIntDe as parseNum, numToInput, to
 import { Storage } from './storage.js';
 import { moduleOn } from './settings.js';
 import { NOT_MEDICAL } from './constants.js';
-import { fmtGlucose, classify } from './glucose.js';
+import { fmtGlucose, classify, unitLabel } from './glucose.js';
 import {
   S, Actions, render, Form, fieldVal, chipGroup, showFormError, closeSheetIf, nowTime, dayLabel
 } from './core.js';
@@ -159,13 +159,15 @@ export function mealReactionCard(from, to) {
   }
   return html`<section class="card" data-key="meal-react" aria-labelledby="h-mr">
     <h2 class="card-title" id="h-mr">${icon('food')}<span class="grow">Rund um Mahlzeiten</span>${infoButton('meal', 'Erklärung: Blutzucker rund um Mahlzeiten')}</h2>
-    ${rows.length ? html`<div class="list flat">${rows.map(({ d, gr, r }) => html`<div class="row" data-key="mr-${d}-${gr.id}">
+    ${rows.length ? html`<div class="list flat">${rows.slice(0, S.mealAll ? rows.length : 5).map(({ d, gr, r }) => html`<div class="row" data-key="mr-${d}-${gr.id}">
       <span class="row-main"><span class="row-title">${fmtDate(d, 'short')} · ${gr.name} <span class="muted num">${gr.firstTime}</span></span>
       <span class="row-sub">${withUnit('carbs', gr.sum.totals.carbs)} KH · davor ${r.before ? fmtGlucose(r.before.mgdl, st.glucoseUnit, true) : '–'} · höchster danach ${r.peak ? fmtGlucose(r.peak.mgdl, st.glucoseUnit, true) : '–'}</span></span>
-      ${r.delta !== null ? html`<span class="row-value num">${r.delta >= 0 ? '+' : '−'}${fmtGlucose(Math.abs(r.delta), st.glucoseUnit)}</span>` : ''}
-    </div>`)}</div>` : html`<p class="muted">Noch keine Mahlzeiten mit Blutzuckerwerten davor oder danach in diesem Zeitraum.</p>`}
+      ${r.delta !== null ? html`<span class="row-value num">${r.delta >= 0 ? '+' : '−'}${fmtGlucose(Math.abs(r.delta), st.glucoseUnit)}<span class="row-unit">${unitLabel(st.glucoseUnit)}</span></span>` : ''}
+    </div>`)}</div>
+    ${rows.length > 5 ? html`<button type="button" class="link" data-act="meal-all">${S.mealAll ? 'Weniger zeigen' : `Alle ${rows.length} zeigen`}</button>` : ''}` : html`<p class="muted">Noch keine Mahlzeiten mit Blutzuckerwerten davor oder danach in diesem Zeitraum.</p>`}
   </section>`;
 }
+Actions['meal-all'] = () => { S.mealAll = !S.mealAll; render(); };
 
 /* ---------- Navigation ---------- */
 Actions['food-day'] = (el) => {

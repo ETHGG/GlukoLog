@@ -28,11 +28,31 @@ test('Tageskurve: Textzusammenfassung', () => {
   assert.equal(dayCurveSummary({ readings: [], settings: st }), 'Keine Blutzuckerwerte an diesem Tag.');
 });
 
-test('TIR-Balken: Breiten entsprechen den Anteilen', () => {
-  const svg = tirBarSvg({ tbr54: 0, tbr: 25, tir: 50, tar: 25, tar250: 0 }, 400);
+test('TIR-Balken: Breiten entsprechen den Anteilen, 2 px Abstand zwischen den Teilen', () => {
+  const svg = tirBarSvg({ tbr54: 0, tbr: 25, tir: 50, tar: 25, tar250: 0 }, 404);
   assert.ok(svg.includes('class="seg-low" x="0" y="0" width="100"'));
-  assert.ok(svg.includes('class="seg-in" x="100" y="0" width="200"'));
-  assert.ok(svg.includes('class="seg-high" x="300" y="0" width="100"'));
+  assert.ok(svg.includes('class="seg-in" x="102" y="0" width="200"'));
+  assert.ok(svg.includes('class="seg-high" x="304" y="0" width="100"'));
+  assert.ok(!svg.includes('seg-vlow'), 'leere Teile werden nicht gezeichnet');
+});
+
+test('Achsenwerte: runde Schritte', async () => {
+  const { niceTicks } = await import('../js/charts.js');
+  assert.deepEqual(niceTicks(111.3, 116.8, 3), [112, 114, 116]);
+  assert.deepEqual(niceTicks(0, 9000, 2), [0, 5000]);
+  assert.deepEqual(niceTicks(5, 5), [5]);
+});
+
+test('Zwei Reihen: eine Achse (gleiche Einheit) bzw. zwei gestapelte Felder, Werte zum Antippen, kein NaN', async () => {
+  const { pairLineSvg, stackSvg, lineSvg, barSvg } = await import('../js/charts.js');
+  const a = [{ date: '2026-12-01', value: 130 }, { date: '2026-12-02', value: 128 }];
+  const b = [{ date: '2026-12-01', value: 82 }, { date: '2026-12-02', value: 80 }];
+  const p = pairLineSvg(a, b, { from: '2026-11-25', to: '2026-12-03', shortA: 'sys', shortB: 'dia', unit: 'mmHg' });
+  assert.ok(p.includes('data-tip=') && p.includes('130/82'));
+  assert.equal((p.match(/class="ax-/g) || []).length, 0, 'keine zweite Achse');
+  const s = stackSvg(a, [{ date: '2026-12-01', value: 6.5 }, { date: '2026-12-02', value: 7 }], { from: '2026-11-25', to: '2026-12-03', labelA: 'Ø <b>', labelB: 'Schlaf', unitB: 'h', digitsB: 1 });
+  assert.ok(s.includes('&lt;b&gt;') && !s.includes('<b>'), 'Beschriftung maskiert');
+  for (const svg of [p, s, lineSvg(a, { unit: 'kg' }), barSvg(a, { from: '2026-11-25', to: '2026-12-03', goal: 129 })]) assert.ok(!/NaN|undefined|Infinity/.test(svg), svg.slice(0, 80));
 });
 
 test('Tagesprofil: ohne Werte und mit Werten ohne NaN', () => {

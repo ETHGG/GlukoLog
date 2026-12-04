@@ -2,6 +2,26 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.9.0 – 04.12.2026 · Design: Diagramme, kleine iPhones, Einführung
+Grundlage: Prüfung aller Hauptseiten und Sheets als Bildschirmfotos (375 pt hell, 320 pt dunkel/hell, 440 pt mit
+135 % Schrift) und die Regeln für Datengrafiken (eine y-Achse, 2-px-Linien, Punkte ≥ 8 px mit Ring, Haarlinien-Raster,
+gestrichelt nur für Grenzen, Text in Textfarbe, Antippen zeigt den Wert).
+- Diagramme (js/charts.js, css/charts.css neu zusammengefasst): Breite = Kartenbreite, Schrift 12 px in echter Größe,
+  `niceTicks` (runde Achsenwerte passend zur Nachkommastelle), Endwert-Beschriftung, Ziellinie mit Hof,
+  Balken ≤ 24 px mit runder Oberkante, Zeit-im-Ziel-Balken mit 2-px-Lücken. Antippen/Zeigen: Hilfslinie und
+  Wertanzeige (`initChartTips`), Scrollen oder Tippen daneben blendet aus.
+- Keine zweite y-Achse mehr: `pairLineSvg` (Blutdruck sys/dia auf einer Achse, ● und ◆) und `stackSvg`
+  (Zusammenhänge: zwei Felder übereinander, gemeinsame Zeitachse, „Unten vom Vortag“). `dualSvg` entfällt.
+- Farben (css/theme.css): eigene Tokens für Reihen (`--ser-1/2`) und Einordnung (`--mk-low/in/high`), hell und dunkel
+  getrennt gewählt und mit dem Paletten-Prüfer auf Farbfehlsichtigkeit getestet; Zeichen bleiben zweite Kodierung.
+- Layout: Tab-Beschriftung passt bei 320 pt, Seitenende frei vom +-Knopf, ⓘ-Knöpfe ohne eigenen Umbruch,
+  Datum auf „Heute“ im laufenden Jahr ohne Jahr, kurze Quellenangaben in Einstellungen, keine automatische
+  Silbentrennung in Werten und Untertiteln, Zusammenhänge-Auswahl untereinander, Mahlzeiten-Liste erst fünf Einträge.
+- Einführung: Blatt behält beim Blättern die Höhe (in rem, wächst mit der Schrift), Wischen blättert, Symbol je Seite,
+  drei Beispielwerte gegen die eigenen Zielwerte, kürzere Quellenangabe.
+- Tests: niceTicks, pairLineSvg/stackSvg (Tipps, Escaping, kein NaN); Browser-Tests „Diagramme“ (Schriftgröße,
+  Antippen, keine zweite Achse) und erweiterte Einführung (gleiche Höhe, Beispiele, Wischen).
+
 ## 0.8.0 – 04.12.2026 · Einführung, Hilfe, Apple-Health-Kurzbefehl
 - Einführung (js/view-intro.js, css/intro.css): fünf Seiten beim allerersten Start – Willkommen mit „kein
   Medizinprodukt“, Home-Bildschirm (erkennt, ob schon installiert), eigene Zielwerte mit Sprung in die Zielwerte und

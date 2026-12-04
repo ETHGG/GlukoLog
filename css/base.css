@@ -49,7 +49,8 @@ button { cursor: pointer; }
 .topbar-title { font-weight: 600; font-size: 1.0625rem; opacity: 0; transition: opacity .2s; }
 .topbar.scrolled .topbar-title { opacity: 1; }
 main#view {
-  padding: 0 calc(16px + var(--safe-r)) calc(var(--tabbar-h) + var(--safe-b) + 40px) calc(16px + var(--safe-l));
+  /* unten Platz für Tab-Leiste UND den +-Knopf darüber, damit das Seitenende nie verdeckt ist */
+  padding: 0 calc(16px + var(--safe-r)) calc(var(--tabbar-h) + var(--safe-b) + 112px) calc(16px + var(--safe-l));
   max-width: 720px; margin: 0 auto;
 }
 .page-title { font-size: 2.125rem; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 2px; line-height: 1.1; }
@@ -92,7 +93,7 @@ main#view {
 .tab {
   flex: 1 1 0; min-width: 0; border: 0; background: transparent; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  color: var(--text-2); font-size: .6875rem; font-weight: 600; position: relative; z-index: 1;
+  color: var(--text-2); font-size: .625rem; font-weight: 600; letter-spacing: -.01em; position: relative; z-index: 1;
   transition: color .2s;
 }
 .tab .icon { width: 24px; height: 24px; }
@@ -101,7 +102,7 @@ main#view {
   content: ""; position: absolute; inset: 0; border-radius: 999px; z-index: -1;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; }
 
 .fab {
   position: fixed; z-index: 31;
@@ -133,8 +134,9 @@ main#view {
 .row-main:has(+ .row-value) { min-width: min(50%, 9.5em); }
 /* Wörter nur an Silben trennen (lang="de"), nie mitten in Zahlen oder Daten */
 .row-title { font-weight: 500; overflow-wrap: break-word; hyphens: auto; }
-.row-sub { font-size: .875rem; color: var(--text-2); overflow-wrap: break-word; hyphens: auto; }
+.row-sub { font-size: .875rem; color: var(--text-2); overflow-wrap: break-word; hyphens: manual; }
 .row-value { color: var(--text-2); text-align: right; flex: 0 1 auto; max-width: 50%; overflow-wrap: break-word; }
+.row-unit { display: block; font-size: .75rem; font-weight: 400; color: var(--text-3); }
 .row .chev { color: var(--text-3); width: 18px; height: 18px; }
 .row-icon { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; color: #fff; background: var(--accent); }
 .row-icon .icon { width: 19px; height: 19px; }
@@ -221,7 +223,9 @@ select.input { background-image: none; }
 .banner p { margin: 4px 0 0; }
 .disclaimer { font-size: .8125rem; color: var(--text-2); text-align: center; margin: 18px 8px; }
 
+/* Im Fließtext: 44 pt Tippfläche, aber nur ~24 pt Platzbedarf (negativer Rand) */
 .info-btn { border: 0; background: transparent; color: var(--accent-text); min-width: var(--tap); min-height: var(--tap); display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; }
+th .info-btn, .kv-label .info-btn, p .info-btn, .row-title .info-btn { margin: -12px -10px -12px -9px; vertical-align: middle; }
 
 .empty { text-align: center; padding: 28px 16px; }
 .empty .icon { width: 44px; height: 44px; color: var(--text-3); }

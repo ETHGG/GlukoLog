@@ -20,7 +20,8 @@ import {
 import { S, Actions, render, Form, fieldVal, showFormError, closeSheetIf, pageHead, INFO } from './core.js';
 import { openSheet, closeAllSheets, refreshSheet, topSheet, toast, confirmDialog, infoButton } from './ui.js';
 
-const infoBtn = (k) => infoButton(k, `Erklärung: ${INFO[k].title}`);
+// Geschütztes Leerzeichen davor: der Info-Knopf bricht nie allein in eine neue Zeile.
+const infoBtn = (k) => html`\u00a0${infoButton(k, `Erklärung: ${INFO[k].title}`)}`;
 const kgTxt = (v, d = 1) => (v === null || v === undefined ? '–' : `${fmtNum(v, d)} kg`);
 const sgn = (v, d = 1) => `${v > 0.04 ? '+' : v < -0.04 ? '−' : '±'}${fmtNum(Math.abs(v), d)}`;
 
@@ -135,7 +136,7 @@ function goalCard(status, trend, today) {
           <span class="step-sub">${s.reachedAt ? `erreicht ${fmtDate(s.reachedAt, 'numeric')}` : s.restKg !== null ? `noch ${fmtNum(s.restKg, 1)} kg` : ''}</span>
         </li>`)}</ol>` : ''}
       ${status.reached ? '' : html`<div class="forecast" data-key="wg-fc">
-        <p class="kv-label">Prognose ${infoBtn('wg-forecast')}</p>
+        <p class="kv-label">Prognose${infoBtn('wg-forecast')}</p>
         ${fc.status === 'ok' ? html`<p><strong>${fmtForecastSpan(fc.days)}</strong> bis ${kgTxt(status.targetKg)}${fmtApproxDate(fc.date, today) ? ` · ${fmtApproxDate(fc.date, today)}` : ''}</p>
           ${fcNext && fcNext.status === 'ok' ? html`<p class="small muted">Nächstes Zwischenziel ${kgTxt(next.kg)}: ${fmtForecastSpan(fcNext.days)}</p>` : ''}
           <p class="small muted">bei gleichbleibendem Verlauf (${fmtKgRate(trend.ratePerWeek)}) – eine Spanne, keine Zusage.</p>`
@@ -148,7 +149,7 @@ const WHTR_CLASS = (v) => (v === null ? 'none' : v < 0.5 ? 'fat-low' : v < 0.55 
 
 function metricsCard(m) {
   const wc = FIGURE_CLASSES[WHTR_CLASS(m.whtr)];
-  const item = (label, key, value, sub) => html`<div class="kv-item"><div class="kv-label">${label} ${infoBtn(key)}</div><div class="kv-value">${value}</div><div class="kv-sub">${sub}</div></div>`;
+  const item = (label, key, value, sub) => html`<div class="kv-item"><div class="kv-label">${label}${infoBtn(key)}</div><div class="kv-value">${value}</div><div class="kv-sub">${sub}</div></div>`;
   return html`
     <section class="card" data-key="bw-metrics" aria-labelledby="h-bm">
       <h2 class="card-title" id="h-bm">${icon('ruler')}<span class="grow">Kennzahlen</span></h2>

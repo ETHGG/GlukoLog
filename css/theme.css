@@ -55,6 +55,12 @@
   --danger: #c4281c;
   --ok: #1b7f3b;
   --on-btn: #ffffff;
+  /* Diagramme (geprüft: Farbsehschwäche ΔE ≥ 8, Kontrast ≥ 3 : 1 zur Karte) */
+  --ser-1: #1f6fd1;
+  --ser-2: #d95f00;
+  --mk-low: #b0241c;
+  --mk-in: #36a356;
+  --mk-high: #a15c00;
 }
 
 /* ---------- Dunkel ---------- */
@@ -87,6 +93,11 @@
     --danger: #ff8a80;
     --ok: #6fdc8c;
     --on-btn: #000000;
+      --ser-1: #3d8ff0;
+      --ser-2: #e76624;
+      --mk-low: #c4302a;
+      --mk-in: #38b763;
+      --mk-high: #b77a0a;
   }
 }
 :root[data-theme="dark"] {
@@ -117,6 +128,11 @@
   --danger: #ff8a80;
   --ok: #6fdc8c;
   --on-btn: #000000;
+  --ser-1: #3d8ff0;
+  --ser-2: #e76624;
+  --mk-low: #c4302a;
+  --mk-in: #38b763;
+  --mk-high: #b77a0a;
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }

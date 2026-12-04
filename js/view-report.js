@@ -68,7 +68,7 @@ export function reportArticle(days) {
     parts.push(section('glucose', 'Blutzucker', s.n ? html`
       <p class="rep-small">Zielbereich ${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit, true)} (${SOURCE_LABEL[st.targetSource]}) · Unterzucker-Grenze ${fmtGlucose(st.hypoLimit, unit, true)} ·
         Grundlage: ${s.basis === 'sensor' ? `${fmtInt(s.n)} Sensorwerte${s.coverage !== null ? `, Abdeckung ${fmtNum(s.coverage * 100, 0)}\u00a0%` : ''}` : `${fmtInt(s.n)} Einzelmessungen (Anteile beziehen sich auf Messungen, nicht auf Zeit)`}</p>
-      <div class="rep-tir">${raw(tirBarSvg(s))}</div>
+      <div class="rep-tir">${raw(tirBarSvg(s, 420))}</div>
       <p class="rep-small">Balken von links: unter ${fmtGlucose(54, unit)} · ▼ unter Zielbereich · ● im Zielbereich · ▲ über Zielbereich · über ${fmtGlucose(250, unit)} (Anteile in der Tabelle).</p>
       <table class="rep-table rep-kpi">
         <tr><th>● Im Zielbereich</th><td>${pct(s.tir)}</td><th>Mittelwert</th><td>${fmtGlucose(s.mean, unit, true)}</td></tr>
@@ -77,7 +77,7 @@ export function reportArticle(days) {
         <tr><th>▲ Über Zielbereich</th><td>${pct(s.tar)}</td><th>GMI (geschätzter HbA1c)³</th><td>${s.gmi === null ? s.gmiReason : `${fmtNum(s.gmi, 1)}\u00a0%`}</td></tr>
         <tr><th>davon über ${fmtGlucose(250, unit)}</th><td>${pct(s.tar250)}</td><th>Unterzuckerungen⁴</th><td>${fmtInt(hypos.length)}</td></tr>
       </table>
-      ${prof.length ? html`<h3>Tagesprofil (Median, 25–75 %, 5–95 %)</h3><figure class="rep-chart">${raw(profileSvg(prof, st))}<figcaption class="rep-small">Linie: Median je Stundenfenster · dunkle Fläche: mittlere Hälfte (25–75 %) · helle Fläche: 5–95 % · hinterlegtes Band: dein Zielbereich. Mediane: ${prof.map((p) => `${pad2(Math.floor(p.fromMin / 60))}\u00a0Uhr ${fmtGlucose(p.p50, unit)}`).join(', ')}.</figcaption></figure>` : ''}
+      ${prof.length ? html`<h3>Tagesprofil (Median, 25–75 %, 5–95 %)</h3><figure class="rep-chart">${raw(profileSvg(prof, st, 420))}<figcaption class="rep-small">Linie: Median je Stundenfenster · dunkle Fläche: mittlere Hälfte (25–75 %) · helle Fläche: 5–95 % · hinterlegtes Band: dein Zielbereich. Mediane: ${prof.map((p) => `${pad2(Math.floor(p.fromMin / 60))}\u00a0Uhr ${fmtGlucose(p.p50, unit)}`).join(', ')}.</figcaption></figure>` : ''}
       ${hypos.length ? html`<h3>Unterzuckerungen (unter ${fmtGlucose(st.hypoLimit, unit, true)})</h3>
         <table class="rep-table rep-list">${hypos.slice().reverse().slice(0, 15).map((e) => html`<tr><td>${fmtDate(tsToIso(e.start), 'numeric')}</td><td>${fmtTime(e.start)}\u00a0Uhr</td><td>tiefster Wert ${fmtGlucose(e.min, unit, true)}</td></tr>`)}</table>
         ${hypos.length > 15 ? html`<p class="rep-small">… und ${hypos.length - 15} weitere.</p>` : ''}` : ''}` : none()));
@@ -100,7 +100,7 @@ export function reportArticle(days) {
         ${waist ? html`<tr><th>Taille</th><td>${fmtNum(waist.last.value, 1)} cm am ${fmtDate(waist.last.date, 'numeric')}${d(waist, 'cm')}</td></tr>` : ''}
         <tr><th>BMI · Taille ÷ Größe</th><td>${m.bmi === null ? '–' : fmtNum(m.bmi, 1)} · ${m.whtr === null ? '–' : fmtNum(m.whtr, 2)}</td></tr>
       </table>
-      ${kg && kg.points.length > 1 ? html`<div class="rep-chart">${raw(lineSvg(kg.points, { unit: 'kg', label: 'Gewicht', noun: 'Messungen', height: 140 }))}</div>` : ''}` : none()));
+      ${kg && kg.points.length > 1 ? html`<div class="rep-chart">${raw(lineSvg(kg.points, { unit: 'kg', label: 'Gewicht', noun: 'Messungen', height: 140, width: 420 }))}</div>` : ''}` : none()));
   }
 
   // Blutdruck
@@ -131,7 +131,7 @@ export function reportArticle(days) {
     const steps = seriesPoints('steps', data, st, r.from, r.to);
     const s = summarize(steps);
     parts.push(section('steps', 'Schritte', s.n ? html`<p>Ø <strong>${fmtInt(s.mean)}</strong> Schritte an ${plural(s.n, 'Tag', 'Tagen')} mit Wert${st.stepsGoal ? ` · eigenes Tagesziel ${fmtInt(st.stepsGoal)} an ${fmtInt(steps.filter((p) => p.value >= st.stepsGoal).length)} Tagen erreicht` : ''}.</p>
-      <div class="rep-chart">${raw(barSvg(steps, { from: r.from, to: r.to, label: 'Schritte je Tag', goal: st.stepsGoal || null, height: 120 }))}</div>` : none()));
+      <div class="rep-chart">${raw(barSvg(steps, { from: r.from, to: r.to, label: 'Schritte je Tag', goal: st.stepsGoal || null, height: 120, width: 420 }))}</div>` : none()));
   }
 
   // Training je Woche
@@ -146,7 +146,7 @@ export function reportArticle(days) {
     const carbs = seriesPoints('carbs', data, st, r.from, r.to);
     const s = summarize(carbs);
     parts.push(section('carbs', 'Kohlenhydrate je Tag', s.n ? html`<p>Ø <strong>${fmtInt(s.mean)} g</strong> an ${plural(s.n, 'erfasstem Tag', 'erfassten Tagen')} (${fmtInt(s.min)}–${fmtInt(s.max)} g).</p>
-      <div class="rep-chart">${raw(barSvg(carbs, { from: r.from, to: r.to, unit: 'g', label: 'Kohlenhydrate je Tag', height: 120 }))}</div>` : none()));
+      <div class="rep-chart">${raw(barSvg(carbs, { from: r.from, to: r.to, unit: 'g', label: 'Kohlenhydrate je Tag', height: 120, width: 420 }))}</div>` : none()));
   }
 
   parts.push(html`<section class="rep-sec rep-calc" data-key="rep-calc"><h2>Berechnungen</h2><ol class="rep-small">

@@ -2,21 +2,31 @@
    GlukoLog · Einführung, Hilfe & Anleitungen, Kurzbefehl-Anleitung
    ========================================================================== */
 
-/* Einführung */
+/* Einführung: gleich hohes Blatt auf jeder Seite, damit beim Blättern nichts springt */
+/* in rem, damit es mit größerer Schrift mitwächst */
+.sheet[data-sheet="intro"] { height: min(40rem, calc(100dvh - var(--safe-t) - 12px)); }
+.sheet[data-sheet="intro"] .sheet-foot > .btn { flex-basis: 110px; padding: 0 14px; }
+.intro-list .row-value { white-space: nowrap; }
+.sheet[data-sheet="intro"] .sheet-body { flex: 1; }
+.intro-step { overflow-wrap: break-word; hyphens: manual; }
+.intro-examples { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.intro-examples li { display: grid; grid-template-columns: 1.4em auto 1fr; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: var(--r-sm); background: var(--surface-2); }
+.intro-ex-val { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.intro-ex-label { color: var(--text-2); min-width: 0; }
 .intro-dots { display: flex; justify-content: center; gap: 6px; margin: 0 0 14px; }
 .intro-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
 .intro-dots span.is-on { width: 20px; border-radius: 4px; background: var(--accent); }
-.intro-hero { width: 64px; height: 64px; margin: 4px auto 12px; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); }
-.intro-hero .icon { width: 34px; height: 34px; }
-.intro-lead { font-size: 1.125rem; font-weight: 600; text-align: center; margin: 0 0 14px; overflow-wrap: break-word; hyphens: auto; }
+.intro-hero { width: 56px; height: 56px; margin: 2px auto 14px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); }
+.intro-hero .icon { width: 30px; height: 30px; }
+.intro-lead { font-size: 1.125rem; font-weight: 600; text-align: center; margin: 0 0 14px; overflow-wrap: break-word; hyphens: manual; }
 .intro-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.intro-points li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; overflow-wrap: break-word; hyphens: auto; }
+.intro-points li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; overflow-wrap: break-word; hyphens: manual; }
 .intro-points li > .icon { width: 22px; height: 22px; color: var(--accent-text); margin-top: 1px; }
 .intro-done { display: flex; gap: 10px; align-items: center; font-weight: 600; color: var(--in); }
 .intro-done .icon { width: 22px; height: 22px; flex: none; }
 .intro-list { margin: 10px 0; }
 .intro-ol, .howto-ol { margin: 10px 0; padding-left: 1.4em; display: grid; gap: 8px; }
-.intro-ol li, .howto-ol li { padding-left: 2px; overflow-wrap: break-word; hyphens: auto; }
+.intro-ol li, .howto-ol li { padding-left: 2px; overflow-wrap: break-word; hyphens: manual; }
 
 /* Hilfe & Anleitungen */
 .help-list { display: grid; gap: 10px; }

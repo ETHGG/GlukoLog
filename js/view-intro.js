@@ -4,8 +4,8 @@
    ========================================================================== */
 
 import { html, icon } from './utils.js';
-import { NOT_MEDICAL, SOURCE_LABEL } from './constants.js';
-import { fmtGlucose, demoReadings } from './glucose.js';
+import { NOT_MEDICAL, SOURCE_SHORT } from './constants.js';
+import { fmtGlucose, demoReadings, classify } from './glucose.js';
 import { moduleOn } from './settings.js';
 import { Storage } from './storage.js';
 import { S, Actions, render, pageHead } from './core.js';
@@ -15,19 +15,27 @@ export const isStandalone = () => (window.matchMedia && window.matchMedia('(disp
 
 /* ---------- Einführung: fünf kurze Seiten ---------- */
 const STEPS = [
-  { key: 'welcome', title: 'Willkommen bei GlukoLog' },
-  { key: 'install', title: 'Wie eine App starten' },
-  { key: 'targets', title: 'Deine Zielwerte' },
-  { key: 'entry', title: 'So trägst du ein' },
-  { key: 'data', title: 'Sichern, mitnehmen, zeigen' }
+  { key: 'welcome', title: 'Willkommen bei GlukoLog', icon: 'drop' },
+  { key: 'install', title: 'Wie eine App starten', icon: 'phone' },
+  { key: 'targets', title: 'Deine Zielwerte', icon: 'target' },
+  { key: 'entry', title: 'So trägst du ein', icon: 'plus' },
+  { key: 'data', title: 'Sichern, mitnehmen, zeigen', icon: 'database' }
 ];
+
+/** Drei Beispielwerte, eingeordnet gegen die eigenen Zielwerte (nur Anschauung, nicht gespeichert). */
+function classExamples(st) {
+  const vals = [Math.max(40, st.targetLow - 12), Math.round((st.targetLow + st.targetHigh) / 2 / 5) * 5, st.targetHigh + 40];
+  return html`<ul class="intro-examples" aria-label="Beispiele">${vals.map((v) => {
+    const c = classify(v, st);
+    return html`<li><span class="lg lg-${c.zone}" aria-hidden="true">${c.symbol}</span><span class="intro-ex-val">${fmtGlucose(v, st.glucoseUnit, true)}</span><span class="intro-ex-label">${c.label}</span></li>`;
+  })}</ul>`;
+}
 
 function stepBody(i) {
   const st = S.settings;
   const unit = st.glucoseUnit;
   switch (STEPS[i].key) {
     case 'welcome': return html`
-      <div class="intro-hero" aria-hidden="true">${icon('drop')}</div>
       <p class="intro-lead">Dein persönliches Tagebuch für Blutzucker, Essen, Training, Körper und Gesundheitswerte.</p>
       <ul class="intro-points">
         <li>${icon('check')}<span>Du trägst ein, GlukoLog zeigt Verläufe und ordnet Werte gegen <strong>deine eigenen</strong> Zielwerte ein.</span></li>
@@ -45,10 +53,11 @@ function stepBody(i) {
         </ol>
         <p class="hint">Safari und das Home-Bildschirm-Symbol haben getrennte Daten. Hast du schon in Safari eingetragen: dort unter Mehr › Daten & Backup sichern und in der App laden.</p>`;
     case 'targets': return html`
-      <p>GlukoLog ordnet jeden Wert gegen diese Grenzen ein – mit Zeichen und Text: ▼ unter, ● im, ▲ über dem Zielbereich.</p>
+      <p>GlukoLog ordnet jeden Wert gegen diese Grenzen ein – immer mit Zeichen und Text, nie nur mit Farbe. So sieht das aus:</p>
+      ${classExamples(st)}
       <div class="list intro-list">
-        <div class="row"><span class="row-main"><span class="row-title">Zielbereich</span><span class="row-sub">${SOURCE_LABEL[st.targetSource]}</span></span><span class="row-value">${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit, true)}</span></div>
-        <div class="row"><span class="row-main"><span class="row-title">Unterzucker-Grenze</span><span class="row-sub">${SOURCE_LABEL[st.hypoSource]}</span></span><span class="row-value">unter ${fmtGlucose(st.hypoLimit, unit, true)}</span></div>
+        <div class="row"><span class="row-main"><span class="row-title">Zielbereich</span><span class="row-sub">${SOURCE_SHORT[st.targetSource]}</span></span><span class="row-value">${fmtGlucose(st.targetLow, unit)}–${fmtGlucose(st.targetHigh, unit, true)}</span></div>
+        <div class="row"><span class="row-main"><span class="row-title">Unterzucker-Grenze</span><span class="row-sub">${SOURCE_SHORT[st.hypoSource]}</span></span><span class="row-value">unter ${fmtGlucose(st.hypoLimit, unit, true)}</span></div>
       </div>
       <p class="hint">Stimme die Werte mit deinem Arzt ab. Unter der Grenze zeigt GlukoLog nur einen ruhigen Hinweis mit <strong>deinem eigenen</strong> Vorgehen, das du hier einträgst.</p>
       <div class="btn-row"><button type="button" class="btn" data-act="open-targets"><span>Zielwerte ansehen</span></button><button type="button" class="btn" data-act="open-hypo-plan"><span>Mein Vorgehen</span></button></div>`;
@@ -75,14 +84,37 @@ function stepBody(i) {
   }
 }
 
+/* Wischen nach links/rechts blättert – wie bei Seiten auf dem iPhone. */
+let swipe = null;
+function initIntroSwipe() {
+  if (initIntroSwipe.done || typeof document === 'undefined') return;
+  initIntroSwipe.done = true;
+  document.addEventListener('touchstart', (e) => {
+    const body = e.target.closest && e.target.closest('.sheet[data-sheet="intro"] .sheet-body');
+    swipe = body && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!swipe || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - swipe.x;
+    const dy = e.changedTouches[0].clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0 && S.introStep < STEPS.length - 1) Actions['intro-next']();
+    else if (dx > 0 && S.introStep > 0) Actions['intro-prev']();
+  }, { passive: true });
+}
+
 export function openIntro(step = 0) {
+  initIntroSwipe();
   S.introStep = step;
   openSheet({
     id: 'intro',
     title: () => STEPS[S.introStep].title,
     body: () => html`
       <div class="intro-dots" role="img" aria-label="${`Seite ${S.introStep + 1} von ${STEPS.length}`}">${STEPS.map((s, i) => html`<span class="${i === S.introStep ? 'is-on' : ''}"></span>`)}</div>
-      <div class="intro-step" data-key="intro-${STEPS[S.introStep].key}">${stepBody(S.introStep)}</div>`,
+      <div class="intro-step" data-key="intro-${STEPS[S.introStep].key}">
+        <div class="intro-hero" aria-hidden="true">${icon(STEPS[S.introStep].icon)}</div>
+        ${stepBody(S.introStep)}</div>`,
     foot: () => html`${S.introStep === 0
       ? html`<button type="button" class="btn" data-act="intro-done" data-skip="1"><span>Überspringen</span></button>`
       : html`<button type="button" class="btn" data-act="intro-prev"><span>Zurück</span></button>`}
@@ -99,8 +131,14 @@ async function markIntroDone() {
   render();
 }
 Actions['intro-open'] = () => openIntro(0);
-Actions['intro-next'] = () => { S.introStep = Math.min(STEPS.length - 1, S.introStep + 1); refreshSheet('intro'); };
-Actions['intro-prev'] = () => { S.introStep = Math.max(0, S.introStep - 1); refreshSheet('intro'); };
+function goStep(i) {
+  S.introStep = Math.max(0, Math.min(STEPS.length - 1, i));
+  refreshSheet('intro');
+  const body = document.querySelector('.sheet[data-sheet="intro"] .sheet-body');
+  if (body) body.scrollTop = 0;
+}
+Actions['intro-next'] = () => goStep(S.introStep + 1);
+Actions['intro-prev'] = () => goStep(S.introStep - 1);
 Actions['intro-done'] = async () => {
   await markIntroDone();
   if (topSheet() && topSheet().id === 'intro') closeSheet();

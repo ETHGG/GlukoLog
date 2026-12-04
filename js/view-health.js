@@ -17,7 +17,8 @@ import {
 import { S, Actions, render, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, updateDaily, nowTime, dayLabel, INFO } from './core.js';
 import { openSheet, closeAllSheets, refreshSheet, topSheet, toast, confirmDialog, infoButton } from './ui.js';
 
-const infoBtn = (k) => infoButton(k, `Erklärung: ${INFO[k].title}`);
+// Geschütztes Leerzeichen davor: der Info-Knopf bricht nie allein in eine neue Zeile.
+const infoBtn = (k) => html`\u00a0${infoButton(k, `Erklärung: ${INFO[k].title}`)}`;
 const DAY_MS = 86400000;
 
 export function loadHealth(meta) {
@@ -67,7 +68,7 @@ function medsCard() {
         : due.length ? html`<div class="value-list">${due.map((d) => medRow(d, day))}</div>` : html`<p class="muted">An diesem Tag ist nichts geplant.</p>`}
       ${extra.length ? html`<p class="section-label">Zusätzlich genommen</p><div class="value-list">${extra.map((l) => html`<div class="row" data-key="mx-${l.id}"><span class="row-main"><span class="row-title">${l.name}</span><span class="row-sub">${fmtTime(l.ts)} Uhr</span></span><button type="button" class="icon-btn" data-act="med-log-del" data-id="${l.id}" aria-label="${`Eintrag ${l.name} ${fmtTime(l.ts)} Uhr löschen`}">${icon('trash')}</button></div>`)}</div>` : ''}
       ${S.medications.length ? html`<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-act="med-extra" data-date="${day}"><span>Außer Plan genommen</span></button></div>
-        <p class="hint">${streak ? `Serie: ${plural(streak, 'Tag', 'Tage')} in Folge alles abgehakt.` : 'Serie: noch kein vollständiger Tag.'} ${infoBtn('med-streak')}</p>` : ''}
+        <p class="hint">${streak ? `Serie: ${plural(streak, 'Tag', 'Tage')} in Folge alles abgehakt.` : 'Serie: noch kein vollständiger Tag.'}${infoBtn('med-streak')}</p>` : ''}
     </section>`;
 }
 
@@ -375,7 +376,7 @@ function bpCard() {
           <tr><th scope="row">Ø 7 Tage</th><td>${fmt(a7.morning)}</td><td>${fmt(a7.evening)}</td><td>${fmt(a7.all)}</td></tr>
           <tr><th scope="row">Ø 30 Tage</th><td>${fmt(a30.morning)}</td><td>${fmt(a30.evening)}</td><td>${fmt(a30.all)}</td></tr>
         </table>
-        <p class="hint">mmHg · morgens 4–12 Uhr, abends ab 17 Uhr · ${plural(a30.n, 'Messung', 'Messungen')} in 30 Tagen ${infoBtn('bp-avg')}</p>
+        <p class="hint">mmHg · morgens 4–12 Uhr, abends ab 17 Uhr · ${plural(a30.n, 'Messung', 'Messungen')} in 30 Tagen${infoBtn('bp-avg')}</p>
         ${st.bpTargetSys !== null ? html`<p class="hint">Dein Ziel: unter ${st.bpTargetSys}/${st.bpTargetDia} mmHg · <span aria-hidden="true">●</span> unter deinem Ziel · <span aria-hidden="true">▲</span> nicht unter deinem Ziel</p>` : ''}
         <div class="value-list">${recent.map((v) => html`<div class="row" data-key="bp-${v.id}"><span class="row-main"><span class="row-title"><span class="num">${v.sys}/${v.dia}</span> mmHg${v.pulse ? html` · Puls <span class="num">${v.pulse}</span>` : ''}</span><span class="row-sub">${fmtDate(tsToIso(v.ts), 'day')} · ${fmtTime(v.ts)} Uhr${v.source === 'health' ? ' · Apple Health' : ''}</span>${(() => { const c = classifyBp(v.sys, v.dia, st); return c ? html`<span class="row-sub"><span class="bp-mark bp-${c.zone}" aria-hidden="true">${c.symbol}</span> ${c.label}</span>` : ''; })()}</span>
           <button type="button" class="icon-btn" data-act="bp-delete" data-id="${v.id}" aria-label="${`Messung ${v.sys}/${v.dia} vom ${fmtDate(tsToIso(v.ts), 'numeric')} löschen`}">${icon('trash')}</button></div>`)}</div>

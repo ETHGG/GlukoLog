@@ -22,8 +22,6 @@
 .forecast p { margin: 4px 0; }
 .forecast .kv-label { display: flex; align-items: center; gap: 4px; }
 
-/* Gewichtskurve: Trendlinie gestrichelt */
-.line-chart .trend-line { stroke: var(--text-2); stroke-width: 2; stroke-dasharray: 5 4; }
 
 /* Figur */
 .bfig { margin: 4px 0 0; }

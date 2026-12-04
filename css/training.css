@@ -180,12 +180,6 @@
 .hm-ex-list li { display: flex; justify-content: space-between; gap: 8px; }
 .hm-ex-list li > span:first-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 
-/* Linie (Verlauf je Übung) */
-.line-chart { width: 100%; height: auto; }
-.line-chart .line { stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.line-chart .pt { fill: var(--accent); }
-.line-chart text { fill: var(--text-2); font-size: 11px; }
-.line-chart .grid { stroke: var(--separator); stroke-width: 1; }
 .empty .btn .icon { width: 20px; height: 20px; color: inherit; }
 
 /* Schmale iPhones (bis 379 pt): Wochenleiste randlos, damit sieben Tage mit je 44 pt passen.

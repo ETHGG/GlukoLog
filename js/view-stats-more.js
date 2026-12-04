@@ -6,7 +6,7 @@
 import { html, raw, icon, todayIso, addDays, fmtDate, fmtNum, fmtInt, plural } from './utils.js';
 import { moduleOn } from './settings.js';
 import { valuesFor, NUTRI_KEYS } from './nutrition.js';
-import { lineSvg, barSvg, dualSvg } from './charts.js';
+import { lineSvg, barSvg, pairLineSvg, stackSvg } from './charts.js';
 import { fmtGlucose, toUnit, unitLabel } from './glucose.js';
 import { BODY_KEYS, bodyMetrics, weightTrend } from './body-math.js';
 import { dueOn, bpAverages, classifyBp, fmtSleep } from './health-math.js';
@@ -16,7 +16,8 @@ import { bodyProfile } from './view-body.js';
 import { S, Actions, render, INFO } from './core.js';
 import { infoButton } from './ui.js';
 
-const infoBtn = (k) => infoButton(k, `Erklärung: ${INFO[k].title}`);
+// Geschütztes Leerzeichen davor: der Info-Knopf bricht nie allein in eine neue Zeile.
+const infoBtn = (k) => html`\u00a0${infoButton(k, `Erklärung: ${INFO[k].title}`)}`;
 export const STATS_DAYS = [14, 30, 90];
 
 export function statsRange() {
@@ -59,10 +60,10 @@ export function viewNutritionStats() {
       ${tracked ? html`<figure class="chart-wrap">${raw(barSvg(carbs, { from, to, unit: 'g', label: 'Kohlenhydrate je Tag', goal: goal && goal.carbs ? goal.carbs : null, goalLabel: 'dein Ziel' }))}</figure>
         ${goal && goal.carbs ? html`<p class="legend small muted"><span><span aria-hidden="true">┄</span> dein Ziel ${fmtInt(goal.carbs)} g</span></p>` : ''}
         <div class="kv">
-          <div class="kv-item"><div class="kv-label">Ø KH je erfasstem Tag ${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(carbs), 0, 'g')}</div><div class="kv-sub">${plural(tracked, 'Tag', 'Tage')} mit Einträgen</div></div>
-          <div class="kv-item"><div class="kv-label">Ø kcal ${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(kcal), 0, '')}</div><div class="kv-sub">je erfasstem Tag</div></div>
-          <div class="kv-item"><div class="kv-label">Ø Eiweiß · Fett ${infoBtn('day-avg')}</div><div class="kv-value">${fmtInt(totals.protein / tracked)} · ${fmtInt(totals.fat / tracked)} g</div><div class="kv-sub">je erfasstem Tag</div></div>
-          <div class="kv-item"><div class="kv-label">Ø Ballaststoffe ${infoBtn('day-avg')}</div><div class="kv-value">${fmtInt((totals.fiber || 0) / tracked)} g</div><div class="kv-sub">je erfasstem Tag</div></div>
+          <div class="kv-item"><div class="kv-label">Ø KH je erfasstem Tag${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(carbs), 0, 'g')}</div><div class="kv-sub">${plural(tracked, 'Tag', 'Tage')} mit Einträgen</div></div>
+          <div class="kv-item"><div class="kv-label">Ø kcal${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(kcal), 0, '')}</div><div class="kv-sub">je erfasstem Tag</div></div>
+          <div class="kv-item"><div class="kv-label">Ø Eiweiß · Fett${infoBtn('day-avg')}</div><div class="kv-value">${fmtInt(totals.protein / tracked)} · ${fmtInt(totals.fat / tracked)} g</div><div class="kv-sub">je erfasstem Tag</div></div>
+          <div class="kv-item"><div class="kv-label">Ø Ballaststoffe${infoBtn('day-avg')}</div><div class="kv-value">${fmtInt((totals.fiber || 0) / tracked)} g</div><div class="kv-sub">je erfasstem Tag</div></div>
         </div>` : html`<p class="muted">Keine Einträge im Zeitraum.</p>`}
     </section>
     ${top.length && totalCarbs > 0 ? html`<section class="card" data-key="ns-top" aria-labelledby="h-nst">
@@ -115,9 +116,9 @@ export function viewHealthStats() {
       ${sl.length ? html`<figure class="chart-wrap">${raw(barSvg(sl, { from, to, unit: 'h', label: 'Schlaf je Nacht', digits: 1 }))}</figure>` : ''}
       ${hr.length > 1 ? html`<figure class="chart-wrap">${raw(lineSvg(hr, { unit: '/min', label: 'Ruhepuls', noun: 'Tage', digits: 0 }))}</figure>` : ''}
       <div class="kv">
-        <div class="kv-item"><div class="kv-label">Ø Schlaf ${infoBtn('day-avg')}</div><div class="kv-value">${sl.length ? fmtSleep(Math.round(summarize(sl).mean * 60)) : '–'}</div><div class="kv-sub">${plural(sl.length, 'Nacht', 'Nächte')}</div></div>
-        <div class="kv-item"><div class="kv-label">Ø Qualität ${infoBtn('day-avg')}</div><div class="kv-value">${q.n ? `${fmtNum(q.mean, 1)}/5` : '–'}</div><div class="kv-sub">1 = sehr schlecht, 5 = sehr gut</div></div>
-        <div class="kv-item"><div class="kv-label">Ø Ruhepuls ${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(hr), 0, '')}</div><div class="kv-sub">${hr.length ? `${fmtInt(summarize(hr).min)}–${fmtInt(summarize(hr).max)} Schläge/min` : 'Schläge/min'}</div></div>
+        <div class="kv-item"><div class="kv-label">Ø Schlaf${infoBtn('day-avg')}</div><div class="kv-value">${sl.length ? fmtSleep(Math.round(summarize(sl).mean * 60)) : '–'}</div><div class="kv-sub">${plural(sl.length, 'Nacht', 'Nächte')}</div></div>
+        <div class="kv-item"><div class="kv-label">Ø Qualität${infoBtn('day-avg')}</div><div class="kv-value">${q.n ? `${fmtNum(q.mean, 1)}/5` : '–'}</div><div class="kv-sub">1 = sehr schlecht, 5 = sehr gut</div></div>
+        <div class="kv-item"><div class="kv-label">Ø Ruhepuls${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(hr), 0, '')}</div><div class="kv-sub">${hr.length ? `${fmtInt(summarize(hr).min)}–${fmtInt(summarize(hr).max)} Schläge/min` : 'Schläge/min'}</div></div>
       </div>
     </section>`);
   }
@@ -127,7 +128,7 @@ export function viewHealthStats() {
     out.push(html`<section class="card" data-key="hs-steps" aria-labelledby="h-hst">
       <h2 class="card-title" id="h-hst">${icon('steps')}<span class="grow">Schritte</span></h2>
       ${steps.length ? html`<figure class="chart-wrap">${raw(barSvg(steps, { from, to, label: 'Schritte je Tag', goal: st.stepsGoal || null, goalLabel: 'dein Tagesziel' }))}</figure>
-        <div class="kv"><div class="kv-item"><div class="kv-label">Ø Schritte ${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(steps), 0, '')}</div><div class="kv-sub">${plural(steps.length, 'Tag', 'Tage')} mit Wert</div></div>
+        <div class="kv"><div class="kv-item"><div class="kv-label">Ø Schritte${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(steps), 0, '')}</div><div class="kv-sub">${plural(steps.length, 'Tag', 'Tage')} mit Wert</div></div>
         ${reached !== null ? html`<div class="kv-item"><div class="kv-label">Tagesziel ${fmtInt(st.stepsGoal)}</div><div class="kv-value">${fmtInt(reached)} ${reached === 1 ? 'Tag' : 'Tage'}</div><div class="kv-sub">erreicht (dunkle Säulen)</div></div>` : ''}</div>` : html`<p class="muted">Keine Schritte im Zeitraum.</p>`}
     </section>`);
   }
@@ -142,8 +143,8 @@ export function viewHealthStats() {
     const z = (x) => { const c = x && classifyBp(x.sys, x.dia, st); return c ? html` · <span aria-hidden="true">${c.symbol}</span> ${c.label}` : ''; };
     out.push(html`<section class="card" data-key="hs-bp" aria-labelledby="h-hsb">
       <h2 class="card-title" id="h-hsb">${icon('heart')}<span class="grow">Blutdruck</span>${infoBtn('bp-avg')}</h2>
-      ${a.n ? html`${sys.length > 1 ? html`<figure class="chart-wrap">${raw(dualSvg(sys, dia, { from, to, labelA: 'systolisch', labelB: 'diastolisch', unitA: 'sys', unitB: 'dia' }))}</figure>
-        <p class="legend small muted"><span><span aria-hidden="true">─●</span> systolisch (links)</span> <span><span aria-hidden="true">┄◆</span> diastolisch (rechts)</span></p>` : ''}
+      ${a.n ? html`${sys.length > 1 ? html`<figure class="chart-wrap">${raw(pairLineSvg(sys, dia, { from, to, labelA: 'systolisch', labelB: 'diastolisch', shortA: 'sys', shortB: 'dia', unit: 'mmHg' }))}</figure>
+        <p class="legend small muted"><span class="legend-key"><span class="lk" aria-hidden="true"></span>● systolisch</span><span class="legend-key"><span class="lk ser2" aria-hidden="true"></span>◆ diastolisch</span><span>mmHg, Tagesmittel</span></p>` : ''}
         <div class="kv"><div class="kv-item"><div class="kv-label">Ø morgens</div><div class="kv-value">${f(a.morning)}</div><div class="kv-sub">4–12 Uhr · ${a.morning ? plural(a.morning.n, 'Messung', 'Messungen') : '–'}${z(a.morning)}</div></div>
         <div class="kv-item"><div class="kv-label">Ø abends</div><div class="kv-value">${f(a.evening)}</div><div class="kv-sub">ab 17 Uhr · ${a.evening ? plural(a.evening.n, 'Messung', 'Messungen') : '–'}${z(a.evening)}</div></div>
         <div class="kv-item"><div class="kv-label">Ø alle</div><div class="kv-value">${f(a.all)}</div><div class="kv-sub">${plural(a.n, 'Messung', 'Messungen')} · mmHg${z(a.all)}</div></div></div>
@@ -166,9 +167,9 @@ export function viewHealthStats() {
     out.push(html`<section class="card" data-key="hs-mood" aria-labelledby="h-hsd">
       <h2 class="card-title" id="h-hsd">${icon('smile')}<span class="grow">Stimmung, Energie, Wasser</span></h2>
       <div class="kv">
-        ${moduleOn(st, 'mood') ? html`<div class="kv-item"><div class="kv-label">Ø Stimmung ${infoBtn('day-avg')}</div><div class="kv-value">${mood.length ? `${fmtNum(summarize(mood).mean, 1)}/5` : '–'}</div><div class="kv-sub">${plural(mood.length, 'Tag', 'Tage')}</div></div>
-          <div class="kv-item"><div class="kv-label">Ø Energie ${infoBtn('day-avg')}</div><div class="kv-value">${energy.length ? `${fmtNum(summarize(energy).mean, 1)}/5` : '–'}</div><div class="kv-sub">${plural(energy.length, 'Tag', 'Tage')}</div></div>` : ''}
-        ${moduleOn(st, 'water') ? html`<div class="kv-item"><div class="kv-label">Ø Wasser ${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(water), 0, 'ml')}</div><div class="kv-sub">${st.waterGoalMl ? `Ziel ${fmtInt(st.waterGoalMl)} ml an ${fmtInt(water.filter((p) => p.value >= st.waterGoalMl).length)} Tagen` : ''}</div></div>` : ''}
+        ${moduleOn(st, 'mood') ? html`<div class="kv-item"><div class="kv-label">Ø Stimmung${infoBtn('day-avg')}</div><div class="kv-value">${mood.length ? `${fmtNum(summarize(mood).mean, 1)}/5` : '–'}</div><div class="kv-sub">${plural(mood.length, 'Tag', 'Tage')}</div></div>
+          <div class="kv-item"><div class="kv-label">Ø Energie${infoBtn('day-avg')}</div><div class="kv-value">${energy.length ? `${fmtNum(summarize(energy).mean, 1)}/5` : '–'}</div><div class="kv-sub">${plural(energy.length, 'Tag', 'Tage')}</div></div>` : ''}
+        ${moduleOn(st, 'water') ? html`<div class="kv-item"><div class="kv-label">Ø Wasser${infoBtn('day-avg')}</div><div class="kv-value">${avgTxt(summarize(water), 0, 'ml')}</div><div class="kv-sub">${st.waterGoalMl ? `Ziel ${fmtInt(st.waterGoalMl)} ml an ${fmtInt(water.filter((p) => p.value >= st.waterGoalMl).length)} Tagen` : ''}</div></div>` : ''}
       </div>
     </section>`);
   }
@@ -201,13 +202,10 @@ export function correlationCard() {
   return html`
     <section class="card" data-key="corr" aria-labelledby="h-corr">
       <h2 class="card-title" id="h-corr">${icon('chart')}<span class="grow">Zusammenhänge</span>${infoBtn('corr')}</h2>
-      <div class="field-row">
-        <div class="field"><label for="corr-a">Reihe A (─●)</label>${sel('a', S.corrA)}</div>
-        <div class="field"><label for="corr-b">Reihe B (┄◆)</label>${sel('b', S.corrB)}</div>
-      </div>
-      <div class="chips" role="group" aria-label="Zeitversatz" style="margin-bottom:8px"><button type="button" class="chip" data-act="corr-lag" aria-pressed="${String(!lag)}">B am selben Tag</button><button type="button" class="chip" data-act="corr-lag" data-lag="1" aria-pressed="${String(Boolean(lag))}">B vom Vortag</button></div>
-      ${pa.length || pb.length ? html`<figure class="chart-wrap">${raw(dualSvg(pa, pb, { from, to, labelA: A.label, labelB: `${B.label}${lag ? ' (Vortag)' : ''}`, unitA: unitOf(A), unitB: unitOf(B), digitsA: digitsOf(A), digitsB: digitsOf(B) }))}</figure>
-        <p class="legend small muted"><span><span aria-hidden="true">─●</span> ${A.label} (links)</span> <span><span aria-hidden="true">┄◆</span> ${B.label}${lag ? ' vom Vortag' : ''} (rechts)</span></p>` : html`<p class="muted">Für diese Reihen gibt es im Zeitraum noch keine Werte.</p>`}
+      <div class="field"><label for="corr-a">Oben (●)</label>${sel('a', S.corrA)}</div>
+      <div class="field"><label for="corr-b">Unten (◆)</label>${sel('b', S.corrB)}</div>
+      <div class="chips" role="group" aria-label="Zeitversatz" style="margin-bottom:8px"><button type="button" class="chip" data-act="corr-lag" aria-pressed="${String(!lag)}">Gleicher Tag</button><button type="button" class="chip" data-act="corr-lag" data-lag="1" aria-pressed="${String(Boolean(lag))}">Unten vom Vortag</button></div>
+      ${pa.length || pb.length ? html`<figure class="chart-wrap">${raw(stackSvg(pa, pb, { from, to, labelA: A.label, labelB: `${B.label}${lag ? ' (Vortag)' : ''}`, unitA: unitOf(A), unitB: unitOf(B), digitsA: digitsOf(A), digitsB: digitsOf(B) }))}</figure>` : html`<p class="muted">Für diese Reihen gibt es im Zeitraum noch keine Werte.</p>`}
       <p class="corr-r">${c.r === null ? html`Kennzahl r ab 7 gemeinsamen Tagen (bisher ${fmtInt(c.n)}).` : html`<strong>r = ${c.r < 0 ? '−' : ''}${fmtNum(Math.abs(c.r), 2)}</strong> · ${corrWords(c.r)} · ${plural(c.n, 'gemeinsamer Tag', 'gemeinsame Tage')}`}</p>
       <p class="banner-inline">Gemeinsamer Verlauf beweist keine Ursache.</p>
     </section>`;
@@ -224,5 +222,5 @@ export const glucoseTxt = (mgdl) => fmtGlucose(mgdl, S.settings.glucoseUnit, tru
 
 Object.assign(INFO, {
   'day-avg': { title: 'Durchschnitte (Ø)', text: ['Arithmetisches Mittel der Tageswerte im gewählten Zeitraum: Summe ÷ Anzahl der Tage mit Wert. Tage ohne Eintrag zählen nicht mit (nicht als 0) – daneben steht, wie viele Tage es waren.', 'Ernährung: nur Tage mit mindestens einem Eintrag. Schlaf: Nacht vor dem jeweiligen Tag. Stimmung, Energie und Schlafqualität sind deine eigene Einschätzung von 1 bis 5.', 'Quelle: einfache beschreibende Statistik, keine Bewertung.'] },
-  corr: { title: 'Zusammenhänge', text: ['Zwei Tagesreihen im selben Zeitraum, jede mit eigener Skala (A links, B rechts). „B vom Vortag“ verschiebt B um einen Tag, z. B. Schlaf der Nacht davor neben dem Blutzucker des Tages.', 'r ist der Korrelationskoeffizient nach Pearson über alle Tage, an denen beide Reihen einen Wert haben (ab 7 Tagen): von −1 (gegenläufig) über 0 (kein gemeinsamer Verlauf) bis +1 (gleichläufig). Worte: unter 0,1 kein erkennbarer, unter 0,3 schwach, unter 0,5 mäßig, darüber deutlich.', 'Gemeinsamer Verlauf beweist keine Ursache: Beide Reihen können von etwas Drittem abhängen oder zufällig zusammenfallen.'] }
+  corr: { title: 'Zusammenhänge', text: ['Zwei Tagesreihen im selben Zeitraum, übereinander mit gemeinsamer Zeitachse, jede mit eigener Skala. „Unten vom Vortag“ verschiebt die untere Reihe um einen Tag, z. B. Schlaf der Nacht davor neben dem Blutzucker des Tages.', 'r ist der Korrelationskoeffizient nach Pearson über alle Tage, an denen beide Reihen einen Wert haben (ab 7 Tagen): von −1 (gegenläufig) über 0 (kein gemeinsamer Verlauf) bis +1 (gleichläufig). Worte: unter 0,1 kein erkennbarer, unter 0,3 schwach, unter 0,5 mäßig, darüber deutlich.', 'Gemeinsamer Verlauf beweist keine Ursache: Beide Reihen können von etwas Drittem abhängen oder zufällig zusammenfallen.'] }
 });

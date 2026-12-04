@@ -32,20 +32,6 @@
 /* Statistik-Bereiche, Zusammenhänge */
 .stats-area { margin: 0 0 12px; }
 .corr-r { margin: 8px 0 4px; }
-.bar-chart, .dual-chart { width: 100%; height: auto; }
-.bar-chart .bar { fill: color-mix(in srgb, var(--accent) 55%, transparent); }
-.bar-chart .bar.reached { fill: var(--accent); }
-.bar-chart .goal-line { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.bar-chart .axis { stroke: var(--text-3); stroke-width: 1; }
-.bar-chart text, .dual-chart text { fill: var(--text-2); font-size: 11px; }
-.bar-chart .grid, .dual-chart .grid { stroke: var(--separator); stroke-width: 1; }
-.dual-chart .line { stroke-width: 2.2; stroke-linejoin: round; }
-.dual-chart .la { stroke: var(--accent); }
-.dual-chart .lb { stroke: #d95f00; stroke-dasharray: 6 4; }
-.dual-chart .pa { fill: var(--accent); }
-.dual-chart .pb { fill: #d95f00; }
-.dual-chart .ax-a { fill: var(--accent-text); }
-.dual-chart .ax-b { fill: #b04d00; }
 
 /* ---------- Druck: nur der Bericht, immer hell ---------- */
 @media print {

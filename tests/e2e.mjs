@@ -197,9 +197,9 @@ await check('Zielwerte: Tausenderpunkt, Herkunft, Blutdruck, mmol/L', async (pag
   await sheetBtn(page, 'Sichern').click();
   await page.waitForTimeout(400);
   const t = await page.textContent('#view');
-  assert.ok(t.includes('3.000 ml · 8.000'), 'Tausenderpunkt richtig gelesen');
+  assert.ok(t.includes('Wasser 3.000 ml · Schritte 8.000'), 'Tausenderpunkt richtig gelesen');
   assert.ok(t.includes('70–160'));
-  assert.ok(t.includes('selbst genannt, mit deinem Arzt abstimmen'), 'geänderte Vorgabe gilt als selbst festgelegt');
+  assert.ok(t.includes('selbst genannt · mit deinem Arzt abstimmen'), 'geänderte Vorgabe gilt als selbst festgelegt');
   assert.ok(t.includes('130/80'));
   await page.click('[data-act="set-unit"][data-unit="mmol"]');
   await page.waitForTimeout(150);
@@ -1264,6 +1264,40 @@ await check('Statistik: fünf Bereiche, Zusammenhänge mit zwei Reihen und Hinwe
   await layoutChecks(page, 'Zusammenhänge');
 }, { width: 320, clock: NOON });
 
+await check('Diagramme: Schrift in echter Größe, Antippen zeigt den Wert, keine zweite y-Achse (320 pt, dunkel)', async (page) => {
+  await open(page);
+  await seedMonth(page);
+  await tab(page, 'stats');
+  await page.click('[data-act="stats-area"][data-v="health"]');
+  await page.waitForTimeout(200);
+  // Beschriftung: gerendert mindestens 11 px (viewBox = Kartenbreite)
+  const sizes = await page.evaluate(() => [...document.querySelectorAll('svg.chart text')].map((t) => t.getBoundingClientRect().height).filter((h) => h > 0));
+  assert.ok(sizes.length > 5);
+  assert.ok(Math.min(...sizes) >= 11, `kleinste Beschriftung ${Math.min(...sizes)} px`);
+  // Blutdruck: eine Achse, beide Reihen beschriftet
+  const bp = page.locator('[data-key="hs-bp"] svg.pair-chart');
+  assert.equal(await bp.count(), 1);
+  const bpText = await bp.textContent();
+  assert.ok(bpText.includes('sys') && bpText.includes('dia'));
+  // Antippen: Wertanzeige mit Datum und Wert, Fadenkreuz sichtbar
+  await bp.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300); // Scroll-Ereignis abwarten, es blendet die Anzeige aus
+  const box = await bp.boundingBox();
+  await page.mouse.click(box.x + box.width - 30, box.y + box.height / 2);
+  await page.waitForTimeout(100);
+  const tip = await page.textContent('.chart-tip');
+  assert.match(tip, /^\d\d\.\d\d\. · \d+\/\d+\smmHg$/);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('[data-key="hs-bp"] .xhair.on').length), 1, 'Fadenkreuz');
+  // Antippen woanders blendet aus
+  await page.mouse.click(5, box.y - 20);
+  assert.equal(await page.isVisible('.chart-tip'), false);
+  // Zusammenhänge: zwei gestapelte Felder statt zweier Achsen
+  const corr = page.locator('[data-key="corr"] svg.stack-chart');
+  assert.equal(await corr.count(), 1);
+  assert.equal(await page.locator('[data-key="corr"] .ax-a, [data-key="corr"] .ax-b').count(), 0);
+  await layoutChecks(page, 'Statistik Gesundheit mit Diagrammen');
+}, { width: 320, scheme: 'dark', clock: NOON });
+
 await check('Arztbericht: alle Abschnitte, 14/30/90 Tage, Fußzeile, Druckansicht nur der Bericht (dunkel → hell)', async (page) => {
   await open(page);
   await seedMonth(page);
@@ -1312,13 +1346,32 @@ await check('Einführung beim ersten Start, Beispieldaten, Hilfe & Anleitungen, 
   assert.ok((await sheet.textContent()).includes('Persönliches Tagebuch, kein Medizinprodukt.'));
   await layoutChecks(page, 'Einführung Seite 1');
   const titles = [];
+  const heights = [Math.round((await sheet.boundingBox()).height)];
   for (let i = 0; i < 4; i++) {
     await sheetBtn(page, 'Weiter').click();
     await page.waitForTimeout(120);
     titles.push((await sheet.locator('.sheet-title').textContent()).trim());
+    heights.push(Math.round((await sheet.boundingBox()).height));
     await layoutChecks(page, `Einführung Seite ${i + 2}`);
+    if (i === 1) {
+      // Einordnung an drei Beispielwerten: Zeichen und Text, gegen die eigenen Zielwerte
+      const ex = (await sheet.locator('.intro-examples').textContent()).replace(/\u00a0/g, ' ');
+      for (const w of ['▼', 'unter Zielbereich', '●', 'im Zielbereich', '▲', 'über Zielbereich']) assert.ok(ex.includes(w), w);
+    }
   }
   assert.deepEqual(titles, ['Wie eine App starten', 'Deine Zielwerte', 'So trägst du ein', 'Sichern, mitnehmen, zeigen']);
+  assert.equal(new Set(heights).size, 1, `Blatt springt beim Blättern: ${heights}`);
+  // Wischen nach rechts blättert zurück, nach links wieder vor
+  const swipe = (dx) => page.evaluate((dx) => {
+    const t = document.querySelector('.sheet[data-sheet="intro"] .sheet-body .intro-step');
+    const mk = (x) => [new Touch({ identifier: 1, target: t, clientX: x, clientY: 300 })];
+    t.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: mk(160), changedTouches: mk(160) }));
+    t.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: mk(160 + dx) }));
+  }, dx);
+  await swipe(120);
+  assert.equal((await sheet.locator('.sheet-title').textContent()).trim(), 'So trägst du ein');
+  await swipe(-120);
+  assert.equal((await sheet.locator('.sheet-title').textContent()).trim(), 'Sichern, mitnehmen, zeigen');
   const t = (await sheet.textContent()).replace(/\u00a0/g, ' ');
   for (const w of ['Rechner', 'Vorschlag', 'gefährlich', 'gesund']) assert.ok(!t.includes(w), w);
   // Zurück und wieder vor

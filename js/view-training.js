@@ -839,7 +839,7 @@ function openAfterSheet(rec) {
         <div class="kv-item"><span class="kv-label">Arbeitssätze</span><span class="kv-value num">${sum.sets}</span></div>
         <div class="kv-item"><span class="kv-label">Übungen</span><span class="kv-value num">${sum.exercises}</span></div>
         <div class="kv-item"><span class="kv-label">Dauer</span><span class="kv-value num">${rec.duration ? fmtDurationShort(rec.duration) : '–'}</span></div>
-        <div class="kv-item"><span class="kv-label">Verbrauch ${infoButton('train-kcal', 'Erklärung: Verbrauch je Einheit')}</span><span class="kv-value num">≈ ${fmtInt(en.kcal)} kcal</span></div>
+        <div class="kv-item"><span class="kv-label">Verbrauch\u00a0${infoButton('train-kcal', 'Erklärung: Verbrauch je Einheit')}</span><span class="kv-value num">≈ ${fmtInt(en.kcal)} kcal</span></div>
       </div>
       ${prs.length ? html`<p class="section-label">Neue Bestwerte</p><ul class="pr-list">${prs.map((p) => html`<li>★ ${exerciseName(p.exerciseId)}: ${p.kind === 'weight' ? `${fmtLoadU(p.weight, unitOf(p.machineId))} × ${fmtNum(p.reps)}` : `e1RM ${fmtLoadU(p.e1rm, unitOf(p.machineId))} (+${fmtNum(p.deltaE1rm, 1)})`}</li>`)}</ul>` : ''}
       ${moduleOn(S.settings, 'glucose') ? html`<p class="hint">Möchtest du einen Blutzuckerwert nach dem Training festhalten? Das ist freiwillig.</p>

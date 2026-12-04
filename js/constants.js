@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.8.0';
-export const APP_BUILD = '0.8.0';
+export const APP_VERSION = '0.9.0';
+export const APP_BUILD = '0.9.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -72,6 +72,9 @@ export const SOURCE_LABEL = {
   doctor: 'mit dem Arzt abgestimmt'
 };
 
+/** Kurzform für Listenzeilen. */
+export const SOURCE_SHORT = { default: 'allgemeine Vorgabe · mit deinem Arzt abstimmen', self: 'selbst genannt · mit deinem Arzt abstimmen', doctor: 'mit dem Arzt abgestimmt' };
+
 export const HYPO_PLAN_HINT = 'Bitte mit deinem Arzt ein Vorgehen festlegen und hier eintragen.';
 export const NOT_MEDICAL = 'Persönliches Tagebuch, kein Medizinprodukt.';
 
@@ -123,6 +126,18 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.9.0',
+    date: '2026-12-04',
+    items: [
+      'Diagramme neu: größere Schrift, ruhigere Achsen mit runden Zahlen, Endwert direkt an der Linie. Antippen zeigt Datum und Wert mit einer Hilfslinie.',
+      'Blutdruck und Zusammenhänge ohne zweite y-Achse: Blutdruck auf einer gemeinsamen Achse (● sys, ◆ dia), Zusammenhänge als zwei übereinanderliegende Felder mit gemeinsamer Zeitachse.',
+      'Farben für unter/im/über dem Zielbereich neu abgestimmt und auf Farbfehlsichtigkeit geprüft – die Zeichen ▼ ● ▲ bleiben.',
+      'Kleine iPhones: Tab „Ernährung“ nicht mehr abgeschnitten, das Datum auf „Heute“ ohne Jahr, ⓘ-Knöpfe bleiben beim Text, der +-Knopf verdeckt das Seitenende nicht mehr, keine Trennungen wie „Blut-zucker“.',
+      'Ernährung: die Liste „Wie dein Blutzucker auf Mahlzeiten reagiert“ zeigt erst fünf Einträge, der Rest auf Tipp.',
+      'Einführung: gleich hohes Blatt beim Blättern, Wischen zum Blättern, ein Symbol je Seite und die Einordnung an drei Beispielwerten.'
+    ]
+  },
   {
     v: '0.8.0',
     date: '2026-12-04',
