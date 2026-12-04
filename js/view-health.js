@@ -409,30 +409,71 @@ function healthImportCard() {
     <section class="card" data-key="health-import" aria-labelledby="h-hi">
       <h2 class="card-title" id="h-hi">${icon('upload')}<span class="grow">Apple Health</span></h2>
       <p class="small">Schritte, aktive Kalorien, Ruhepuls, Gewicht, Blutdruck, Blutzucker und Schlaf übernehmen. Alles bleibt auf diesem Gerät; Vorhandenes wird nicht überschrieben.</p>
-      <div class="btn-row"><button type="button" class="btn primary" data-act="hi-open"><span>Importieren</span></button><button type="button" class="btn" data-act="hi-howto"><span>Kurzbefehl einrichten</span></button></div>
+      <button type="button" class="btn primary block" data-act="hi-clip">${icon('copy')}<span>Aus Zwischenablage holen</span></button>
+      <div class="btn-row" style="margin-top:8px"><button type="button" class="btn" data-act="hi-howto"><span>Kurzbefehl einrichten</span></button><button type="button" class="btn" data-act="hi-open"><span>Export-Datei</span></button></div>
     </section>`;
 }
 
-const SC_EXAMPLE = 'Schritte; 02.12.2026; 7450\nSchlaf; 03.12.2026; 7:20\nRuhepuls; 03.12.2026; 64\nGewicht; 03.12.2026 07:10; 154,2\nBlutdruck; 03.12.2026 07:15; 134/86\nBlutzucker; 03.12.2026 07:30; 128';
+const SC_EXAMPLE = 'Schritte; 02.12.2026; 7450\nRuhepuls; 03.12.2026, 00:00; 64\nGewicht; 3. Dez. 2026 um 07:10; 154,2 kg\nBlutdruck; 03.12.2026 07:15; 134/86\nBlutzucker; 03.12.2026 07:30; 6,9 mmol/L';
+/** Typ in Health → Zeilenanfang im Kurzbefehl, nach Tag gruppieren? */
+const SC_TYPES = [
+  ['Schritte', 'Schritte;', true], ['Aktive Energie', 'Aktive kcal;', true], ['Ruheherzfrequenz', 'Ruhepuls;', true],
+  ['Gewicht', 'Gewicht;', false], ['Blutzucker', 'Blutzucker;', false],
+  ['Blutdruck (systolisch)', 'Blutdruck systolisch;', false], ['Blutdruck (diastolisch)', 'Blutdruck diastolisch;', false]
+];
 
 Actions['hi-howto'] = () => {
   openSheet({
     id: 'hi-howto',
     title: 'Kurzbefehl für Apple Health',
     body: () => html`
-      <p style="margin-top:0">Ein Kurzbefehl in der App „Kurzbefehle“ liest Werte aus Health und kopiert sie als Text. In GlukoLog fügst du den Text ein. So geht’s:</p>
-      <ol class="howto">
-        <li>Kurzbefehle öffnen › <strong>+</strong> › „Aktion hinzufügen“.</li>
-        <li>„Health-Samples suchen“ wählen: Typ z. B. <em>Schritte</em>, Zeitraum „in den letzten 7 Tagen“, „nach Tag gruppieren“.</li>
-        <li>„Wiederholen mit jedem Objekt“: darin „Text“ mit <code>Schritte; [Startdatum im Format dd.MM.yyyy]; [Wert]</code>.</li>
-        <li>Für weitere Typen (Schlaf, Ruhepuls, Gewicht, Blutdruck, Blutzucker) Schritt 2–3 wiederholen.</li>
-        <li>Am Ende „Text kombinieren“ (Zeilenumbruch) und „In Zwischenablage kopieren“.</li>
-        <li>Kurzbefehl starten, dann hier „Importieren“ › „Text einfügen“.</li>
+      <p style="margin-top:0">Ein Kurzbefehl liest die Werte der letzten Tage aus Health und kopiert sie als Text. GlukoLog holt den Text aus der Zwischenablage. Einmal einrichten dauert etwa 5 Minuten.</p>
+      <p class="section-label">Einrichten</p>
+      <ol class="howto-ol">
+        <li>App <strong>„Kurzbefehle“</strong> öffnen › oben rechts <strong>+</strong>. Oben den Namen antippen, z. B. „GlukoLog Health“.</li>
+        <li>Aktion <strong>„Health-Samples suchen“</strong> hinzufügen (Suchfeld: „Health“). <em>Typ</em> antippen › z. B. <strong>Schritte</strong>. „Filter hinzufügen“ › <em>Startdatum</em> › <em>ist in den letzten</em> › <strong>7 Tage</strong>. <em>Gruppieren nach</em> › <strong>Tag</strong> (siehe Tabelle).</li>
+        <li>Aktion <strong>„Wiederholen mit jedem Objekt“</strong> darunter setzen – sie nimmt die Health-Samples.</li>
+        <li>In die Schleife die Aktion <strong>„Text“</strong>. Hineinschreiben: den Zeilenanfang aus der Tabelle, dann über der Tastatur <strong>„Wiederholungsobjekt“</strong> › <em>Startdatum</em>, dann <span class="sc-chip">;</span> und ein Leerzeichen, dann wieder „Wiederholungsobjekt“ › <em>Wert</em>.</li>
+        <li>Noch in der Schleife: <strong>„Zu Variable hinzufügen“</strong> › Name <strong>Health</strong>.</li>
+        <li>Für jede weitere Art Schritt 2–5 wiederholen.</li>
+        <li>Ganz unten, nach allen Schleifen: <strong>„In Zwischenablage kopieren“</strong> › Eingabe: Variable <strong>Health</strong>.</li>
       </ol>
-      <p class="field-label">Erwartetes Format – eine Zeile je Wert</p>
+      <table class="sc-table">
+        <tr><th scope="col">Typ in Health</th><th scope="col">Zeilenanfang</th><th scope="col">nach Tag</th></tr>
+        ${SC_TYPES.map(([t, start, day]) => html`<tr><td>${t}</td><td><span class="sc-chip">${start}</span></td><td>${day ? 'ja' : 'nein'}</td></tr>`)}
+      </table>
+      <p class="hint">Schlaf liefert Health als einzelne Schlafphasen – dafür lieber den Gesamt-Export nehmen (Health-App › Profilbild › „Alle Gesundheitsdaten exportieren“ › export.zip unter „Export-Datei“). Die Bezeichnungen der Aktionen können je nach iOS-Version leicht abweichen.</p>
+      <p class="section-label">Benutzen</p>
+      <ol class="howto-ol">
+        <li>Kurzbefehl starten (z. B. als Symbol auf dem Home-Bildschirm oder täglich per „Automation“).</li>
+        <li>GlukoLog öffnen › Gesundheit oder <strong>+</strong> › <strong>„Aus Zwischenablage holen“</strong> › bei der Rückfrage „Einsetzen“ erlauben.</li>
+        <li>Vorschau prüfen › übernehmen. Schon vorhandene Werte werden übersprungen – du kannst jeden Tag die letzten 7 Tage holen.</li>
+      </ol>
+      <p class="field-label">So sehen die Zeilen aus – GlukoLog liest auch das iPhone-Datumsformat und Einheiten</p>
       <pre class="code-box">${SC_EXAMPLE}</pre>
-      <p class="hint">Art; Datum[ Uhrzeit]; Wert. Trennzeichen Semikolon oder Tabulator. Blutdruck als 134/86, Schlaf als 7:20 (auch 7.20) oder 7,3 Stunden, Blutzucker in mg/dL (mit „; mmol“ dahinter in mmol/L). Alternativ in der Health-App: Profil › „Alle Gesundheitsdaten exportieren“ und die export.zip hier wählen.</p>`
+      <div class="btn-row"><button type="button" class="btn primary" data-act="hi-clip">${icon('copy')}<span>Jetzt holen</span></button></div>`
   });
+};
+
+/** Kurzbefehl-Text prüfen und in die Vorschau. */
+function analyseShortcut(text) {
+  if (!S.hi) return;
+  if (!String(text || '').trim()) { Object.assign(S.hi, { stage: 'pick', error: 'Die Zwischenablage ist leer. Starte zuerst den Kurzbefehl.', badText: null }); refreshSheet('hi'); return; }
+  const r = parseShortcutText(text);
+  if (r.bad.length === r.lines) { Object.assign(S.hi, { stage: 'pick', error: 'Keine Zeile erkannt. Erwartet: Art; Datum; Wert – siehe „Kurzbefehl einrichten“. Die ersten Zeilen:', badText: r.badText }); refreshSheet('hi'); return; }
+  Object.assign(S.hi, { stage: 'preview', data: r.data, bad: r.bad, badText: r.badText, error: null });
+  refreshSheet('hi');
+}
+Actions['hi-clip'] = async () => {
+  // readText muss direkt im Tipp starten (iOS fragt dann „Einsetzen“)
+  const reading = navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject(new Error('kein Zugriff'));
+  closeSheetIf('quick');
+  if (!S.hi) Actions['hi-open']();
+  let text = null;
+  try { text = await reading; } catch (_) { text = null; }
+  if (!S.hi) return;
+  if (text === null) { Object.assign(S.hi, { stage: 'pick', error: 'Die Zwischenablage ließ sich nicht lesen. Füge den Text unten ein: ins Feld tippen › „Einsetzen“.', badText: null }); refreshSheet('hi'); return; }
+  analyseShortcut(text);
 };
 
 const HI_PERIODS = [{ value: '30', label: '30 Tage' }, { value: '90', label: '90 Tage' }, { value: '365', label: '1 Jahr' }, { value: 'all', label: 'alles' }];
@@ -453,11 +494,15 @@ function hiBody() {
   if (!h) return '';
   if (h.stage === 'pick') {
     return html`
-      <div class="field"><label for="hi-file">export.zip oder export.xml</label><input class="input" id="hi-file" type="file" accept=".zip,.xml,application/zip,text/xml,application/xml" data-act="hi-file"></div>
-      <p class="hint">Health-App › Profilbild › „Alle Gesundheitsdaten exportieren“. Auch große Exporte werden Stück für Stück gelesen.</p>
-      <div class="field"><label for="hi-text">Oder Text aus dem Kurzbefehl einfügen</label><textarea class="input" id="hi-text" name="text" rows="5" placeholder="Schritte; 02.12.2026; 7450"></textarea></div>
+      <p class="error-text" data-error ${h.error ? '' : raw('hidden')}>${h.error || ''}</p>
+      ${h.badText && h.badText.length ? html`<pre class="bad-lines">${h.badText.join('\n')}</pre>` : ''}
+      <div class="clip-box"><p><strong>Nach dem Kurzbefehl:</strong> Werte direkt aus der Zwischenablage holen.</p>
+        <button type="button" class="btn primary" data-act="hi-clip">${icon('copy')}<span>Aus Zwischenablage holen</span></button>
+        <button type="button" class="link" data-act="hi-howto">Kurzbefehl einrichten</button></div>
+      <div class="field"><label for="hi-text">Oder Text selbst einfügen</label><textarea class="input" id="hi-text" name="text" rows="4" placeholder="Schritte; 02.12.2026; 7450"></textarea></div>
       <button type="button" class="btn" data-act="hi-text"><span>Text prüfen</span></button>
-      <p class="error-text" data-error ${h.error ? '' : raw('hidden')}>${h.error || ''}</p>`;
+      <div class="field" style="margin-top:18px"><label for="hi-file">Gesamt-Export: export.zip oder export.xml</label><input class="input" id="hi-file" type="file" accept=".zip,.xml,application/zip,text/xml,application/xml" data-act="hi-file"></div>
+      <p class="hint">Health-App › Profilbild › „Alle Gesundheitsdaten exportieren“. Auch große Exporte werden Stück für Stück gelesen – das enthält auch den Schlaf.</p>`;
   }
   if (h.stage === 'reading') {
     return html`<p style="margin-top:0">Lese ${h.name} …</p>
@@ -468,7 +513,7 @@ function hiBody() {
   const plan = hiPlan();
   const label = (id) => HEALTH_KINDS.find((k) => k.id === id).label;
   return html`
-    ${h.bad && h.bad.length ? html`<p class="hint">Nicht gelesen: ${plural(h.bad.length, 'Zeile', 'Zeilen')} (${h.bad.slice(0, 8).join(', ')}${h.bad.length > 8 ? ' …' : ''}).</p>` : ''}
+    ${h.bad && h.bad.length ? html`<p class="hint">Nicht gelesen: ${plural(h.bad.length, 'Zeile', 'Zeilen')} (${h.bad.slice(0, 8).join(', ')}${h.bad.length > 8 ? ' …' : ''}).</p>${h.badText && h.badText.length ? html`<pre class="bad-lines">${h.badText.join('\n')}</pre>` : ''}` : ''}
     ${!Object.keys(sum).length ? html`<p>Keine passenden Werte gefunden.</p>` : html`
       <div class="field"><span class="field-label">Zeitraum</span>${chipGroup('hiPeriod', h.period, HI_PERIODS)}</div>
       <div class="field"><span class="field-label">Was übernehmen</span><div class="chips" role="group">${HEALTH_KINDS.filter((k) => sum[k.id]).map((k) => html`<button type="button" class="chip" data-act="hi-kind" data-kind="${k.id}" aria-pressed="${String(h.kinds.includes(k.id))}">${k.label}</button>`)}</div></div>
@@ -503,10 +548,7 @@ Actions['hi-cancel'] = () => { if (S.hi && S.hi.abort) S.hi.abort.abort(); };
 Actions['hi-text'] = () => {
   const text = fieldVal(topSheet().el, 'text');
   if (!text.trim()) { S.hi.error = 'Bitte zuerst den Text einfügen.'; refreshSheet('hi'); return; }
-  const r = parseShortcutText(text);
-  if (r.bad.length === r.lines) { S.hi.error = 'Keine Zeile erkannt. Format: Art; Datum; Wert – siehe „Kurzbefehl einrichten“.'; refreshSheet('hi'); return; }
-  Object.assign(S.hi, { stage: 'preview', data: r.data, bad: r.bad, error: null });
-  refreshSheet('hi');
+  analyseShortcut(text);
 };
 Actions['hi-file'] = async (el, ev) => {
   if (ev.type !== 'change' || !el.files || !el.files[0]) return;

@@ -8,7 +8,7 @@ import { html, raw, icon, patch, esc, prefersReducedMotion, haptic } from './uti
 /* ---------- Bottom-Sheets ---------- */
 const sheets = [];   // Stapel: { id, el, scrim, opts, resolve }
 
-/** Öffnet ein Sheet. opts: { id, title, body: () => html, foot: () => html, onClose, label } */
+/** Öffnet ein Sheet. opts: { id, title (Text oder () => Text), body: () => html, foot: () => html, onClose, label } */
 export function openSheet(opts) {
   const host = document.getElementById('sheets');
   const scrim = document.createElement('div');
@@ -18,7 +18,7 @@ export function openSheet(opts) {
   el.className = 'sheet';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', opts.title || 'Dialog');
+  el.setAttribute('aria-label', (typeof opts.title === 'function' ? opts.title() : opts.title) || 'Dialog');
   el.dataset.sheet = opts.id || 'sheet';
   el.innerHTML = '<div class="sheet-grip" data-drag></div><div class="sheet-head" data-drag></div><div class="sheet-body"></div><div class="sheet-foot" hidden></div>';
   host.append(scrim, el);
@@ -41,7 +41,7 @@ export function openSheet(opts) {
 function renderSheet(entry) {
   const { el, opts } = entry;
   patch(el.querySelector('.sheet-head'), html`
-    <h2 class="sheet-title">${opts.title || ''}</h2>
+    <h2 class="sheet-title">${(typeof opts.title === 'function' ? opts.title() : opts.title) || ''}</h2>
     <button type="button" class="icon-btn sheet-close" data-act="sheet-close" aria-label="Schließen">${icon('close')}</button>`);
   patch(el.querySelector('.sheet-body'), opts.body ? opts.body() : '');
   const foot = el.querySelector('.sheet-foot');

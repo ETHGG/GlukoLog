@@ -1,0 +1,41 @@
+/* ==========================================================================
+   GlukoLog · Einführung, Hilfe & Anleitungen, Kurzbefehl-Anleitung
+   ========================================================================== */
+
+/* Einführung */
+.intro-dots { display: flex; justify-content: center; gap: 6px; margin: 0 0 14px; }
+.intro-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
+.intro-dots span.is-on { width: 20px; border-radius: 4px; background: var(--accent); }
+.intro-hero { width: 64px; height: 64px; margin: 4px auto 12px; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); }
+.intro-hero .icon { width: 34px; height: 34px; }
+.intro-lead { font-size: 1.125rem; font-weight: 600; text-align: center; margin: 0 0 14px; overflow-wrap: break-word; hyphens: auto; }
+.intro-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.intro-points li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; overflow-wrap: break-word; hyphens: auto; }
+.intro-points li > .icon { width: 22px; height: 22px; color: var(--accent-text); margin-top: 1px; }
+.intro-done { display: flex; gap: 10px; align-items: center; font-weight: 600; color: var(--in); }
+.intro-done .icon { width: 22px; height: 22px; flex: none; }
+.intro-list { margin: 10px 0; }
+.intro-ol, .howto-ol { margin: 10px 0; padding-left: 1.4em; display: grid; gap: 8px; }
+.intro-ol li, .howto-ol li { padding-left: 2px; overflow-wrap: break-word; hyphens: auto; }
+
+/* Hilfe & Anleitungen */
+.help-list { display: grid; gap: 10px; }
+details.help-item { padding: 0 16px; }
+details.help-item > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 10px 0; font-weight: 600; cursor: pointer; }
+details.help-item > summary > span { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+details.help-item > summary::-webkit-details-marker { display: none; }
+details.help-item > summary .chev { width: 18px; height: 18px; flex: none; color: var(--text-3); transition: transform .2s; }
+details.help-item[open] > summary .chev { transform: rotate(90deg); }
+.help-body { padding: 0 0 14px; }
+.help-body > p:first-child { margin-top: 0; }
+
+/* Kurzbefehl-Anleitung */
+.sc-table { width: 100%; border-collapse: collapse; font-size: .875rem; margin: 8px 0; }
+.sc-table th, .sc-table td { text-align: left; padding: 6px 6px 6px 0; border-bottom: 1px solid var(--separator); vertical-align: top; overflow-wrap: break-word; hyphens: auto; }
+.sc-table th { font-weight: 500; color: var(--text-2); }
+.sc-chip { display: inline-block; font-family: ui-monospace, Menlo, monospace; font-size: .8125rem; background: var(--surface-2); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.clip-box { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); margin: 0 0 14px; }
+.clip-box p { margin: 0; }
+.bad-lines { font-family: ui-monospace, Menlo, monospace; font-size: .8125rem; background: var(--surface-2); border-radius: var(--r-sm); padding: 8px 10px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { details.help-item > summary .chev { transition: none; } }

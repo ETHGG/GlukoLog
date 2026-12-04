@@ -305,59 +305,151 @@ export class HealthAggregator {
 }
 
 /* ---------- Kurzbefehl (Text aus der Zwischenablage) ----------
-   Eine Zeile je Wert: Art; Datum[ Uhrzeit]; Wert[; Wert2]
-   Art: schritte | aktivkcal | ruhepuls | gewicht | blutdruck | blutzucker | schlaf
-   Datum: TT.MM.JJJJ oder JJJJ-MM-TT; Uhrzeit HH:MM. Blutdruck: „135/85“ oder zwei Werte. Schlaf in Stunden oder h:mm.
-   Trennzeichen ; oder Tab. Zahlen deutsch oder englisch. */
-const SC_KIND = { schritte: 'steps', steps: 'steps', aktivkcal: 'activeKcal', aktivekcal: 'activeKcal', aktivekalorien: 'activeKcal', activeenergy: 'activeKcal', ruhepuls: 'restingHr', restingheartrate: 'restingHr', gewicht: 'weight', weight: 'weight', blutdruck: 'bp', bloodpressure: 'bp', blutzucker: 'glucose', glucose: 'glucose', schlaf: 'sleep', sleep: 'sleep' };
+   Eine Zeile je Wert: Art; Datum[ Uhrzeit]; Wert[; Wert2 | Einheit]
+   Art: deutsche oder englische Namen, auch wie in Health („Ruheherzfrequenz“, „Aktive Energie“, „Blutdruck systolisch“).
+   Datum: TT.MM.JJJJ, TT.MM.JJ, „3. Dez. 2026“, JJJJ-MM-TT oder ISO mit Zeitzone; Uhrzeit HH:MM, auch „, 07:10“ oder „um 07:10 Uhr“.
+   Wert: deutsche oder englische Zahl, gern mit Einheit („84,2 kg“, „7.450 Schritte“, „6,9 mmol/L“, „7 Std. 20 Min.“).
+   Blutdruck: „135/85“, zwei Werte, oder getrennte Zeilen systolisch/diastolisch zur selben Minute.
+   Mehrere Zeilen am selben Tag: Schritte und aktive kcal werden addiert, Ruhepuls gemittelt, Schlaf addiert.
+   Trennzeichen ; oder Tab. */
+const SC_ALIASES = {
+  steps: ['schritte', 'schrittzahl', 'steps', 'stepcount'],
+  activeKcal: ['aktivkcal', 'aktivekcal', 'aktivekalorien', 'aktiveenergie', 'aktiveenergieverbrauch', 'aktivenergie', 'activeenergy', 'activeenergyburned', 'activekcal'],
+  restingHr: ['ruhepuls', 'ruheherzfrequenz', 'herzfrequenzinruhe', 'restingheartrate', 'restinghr'],
+  weight: ['gewicht', 'körpergewicht', 'koerpergewicht', 'weight', 'bodymass'],
+  bp: ['blutdruck', 'bloodpressure'],
+  bpSys: ['blutdrucksystolisch', 'systolisch', 'systolischerblutdruck', 'bloodpressuresystolic', 'systolic'],
+  bpDia: ['blutdruckdiastolisch', 'diastolisch', 'diastolischerblutdruck', 'bloodpressurediastolic', 'diastolic'],
+  glucose: ['blutzucker', 'blutglukose', 'blutglucose', 'glukose', 'glucose', 'bloodglucose'],
+  sleep: ['schlaf', 'schlafdauer', 'schlafanalyse', 'sleep', 'sleepanalysis']
+};
+const SC_KIND = Object.fromEntries(Object.entries(SC_ALIASES).flatMap(([k, list]) => list.map((a) => [a, k])));
+export const scKind = (s) => SC_KIND[str(s).toLowerCase().replace(/[^a-zäöüß]/g, '')] || null;
 
-function parseScDate(s) {
-  const t = str(s).trim();
-  let m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ ,]+(\d{1,2}):(\d{2}))?$/);
-  let iso; let hh = 12; let mm = 0; let hasTime = false;
-  if (m) { iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (m[4]) { hh = Number(m[4]); mm = Number(m[5]); hasTime = true; } }
-  else {
-    m = t.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
-    if (!m) return null;
-    iso = m[1]; if (m[2]) { hh = Number(m[2]); mm = Number(m[3]); hasTime = true; }
+const MONTHS = { jan: 1, januar: 1, feb: 2, februar: 2, mär: 3, mar: 3, märz: 3, maerz: 3, apr: 4, april: 4, mai: 5, may: 5, jun: 6, juni: 6, june: 6, jul: 7, juli: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, okt: 10, oct: 10, oktober: 10, october: 10, nov: 11, november: 11, dez: 12, dec: 12, dezember: 12, december: 12 };
+
+/** Datum (und Uhrzeit) aus den üblichen Formaten der Kurzbefehle-App. → { date, ts, hasTime } oder null. */
+export function parseScDate(s) {
+  let t = str(s).trim().replace(/\s+/g, ' ');
+  if (!t) return null;
+  // ISO mit Zeitzone (z. B. 2026-12-03T07:10:00+01:00): als Zeitpunkt lesen, Ortsdatum daraus
+  if (/^\d{4}-\d{2}-\d{2}T\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(t)) {
+    const ts = Date.parse(t);
+    if (!Number.isFinite(ts)) return null;
+    return { date: tsToIso(ts), ts, hasTime: true };
   }
-  if (!isValidIso(iso) || hh > 23 || mm > 59) return null;
+  let iso = null;
+  let rest = '';
+  let m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)(.*)$/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    iso = `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; rest = m[4];
+  } else if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/))) {
+    iso = `${m[1]}-${m[2]}-${m[3]}`; rest = m[4];
+  } else if ((m = t.match(/^(\d{1,2})\.? ?([A-Za-zäÄ]+)\.? (\d{4})(.*)$/))) {
+    const mon = MONTHS[m[2].toLowerCase()];
+    if (!mon) return null;
+    iso = `${m[3]}-${String(mon).padStart(2, '0')}-${m[1].padStart(2, '0')}`; rest = m[4];
+  } else return null;
+  if (!isValidIso(iso)) return null;
+  let hh = 12; let mm = 0; let hasTime = false;
+  rest = rest.replace(/^[ ,T]*(um )?/i, '').replace(/ ?Uhr$/i, '').trim();
+  if (rest) {
+    const tm = rest.match(/^(\d{1,2}):(\d{2})(?::\d{2})?(?: ?([AaPp])\.? ?[Mm]\.?)?$/);
+    if (!tm) return null;
+    hh = Number(tm[1]); mm = Number(tm[2]);
+    if (tm[3]) { const pm = /p/i.test(tm[3]); if (hh === 12) hh = pm ? 12 : 0; else if (pm) hh += 12; }
+    if (hh > 23 || mm > 59) return null;
+    hasTime = true;
+  }
   const d = new Date(`${iso}T12:00:00`);
   d.setHours(hh, mm, 0, 0);
   return { date: iso, ts: d.getTime(), hasTime };
 }
 
-/** Text aus dem Kurzbefehl → dasselbe Format wie HealthAggregator.result(), dazu ungelesene Zeilen. */
 /** Ganze Zahl mit deutschem oder englischem Tausendertrenner („7.450“, „7,450“, „7 450“). */
 export function parseIntLoose(v) {
   const s = str(v).trim().replace(/[\s\u00a0\u202f]/g, '');
   if (/^[1-9]\d{0,2}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, ''));
   return parseIntDe(s);
 }
+/** Zahl am Anfang + Einheit dahinter: „84,2 kg“ → { num: '84,2', unit: 'kg' }. */
+function splitValue(v) {
+  const m = str(v).trim().match(/^([+-]?\d[\d.,\s\u00a0\u202f]*)(.*)$/);
+  return m ? { num: m[1].replace(/[.,\s\u00a0\u202f]+$/, ''), unit: m[2].trim() } : { num: '', unit: '' };
+}
+/** Schlafdauer auch als „7 Std. 20 Min.“, „7h 20m“ oder „440 min“. */
+function parseSleepLoose(v) {
+  const s = str(v).trim();
+  const hm = s.match(/^(\d{1,2})\s*(?:std|stunden|h|hr|hrs)\.?\s*(?:(\d{1,2})\s*(?:min|minuten|m)\.?)?$/i);
+  if (hm) return Number(hm[1]) * 60 + Number(hm[2] || 0);
+  const mOnly = s.match(/^(\d{1,4})\s*(?:min|minuten)\.?$/i);
+  if (mOnly) { const n = Number(mOnly[1]); return n <= 24 * 60 ? n : null; }
+  return parseSleepMinutes(s);
+}
+
+/** Text aus dem Kurzbefehl → dasselbe Format wie HealthAggregator.result(), dazu ungelesene Zeilen (Nummer und Text). */
 export function parseShortcutText(text) {
   const out = { steps: [], activeKcal: [], restingHr: [], weight: [], bp: [], glucose: [], sleep: [] };
   const bad = [];
+  const badText = [];
+  const daily = { steps: new Map(), activeKcal: new Map(), restingHr: new Map(), sleep: new Map() };
+  const bpHalf = new Map();   // Minute → { sys, dia, date, ts }
   const lines = str(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const fail = (n, line) => { bad.push(n + 1); if (badText.length < 5) badText.push(line.slice(0, 80)); };
   lines.forEach((line, n) => {
     const parts = line.split(/\s*[;\t]\s*/);
-    const kind = SC_KIND[(parts[0] || '').toLowerCase().replace(/[^a-zäöü]/g, '')];
+    const kind = scKind(parts[0]);
     const when = parseScDate(parts[1]);
-    if (!kind || !when || parts.length < 3) { bad.push(n + 1); return; }
+    if (!kind || !when || parts.length < 3 || !str(parts[2]).trim()) { fail(n, line); return; }
     if (kind === 'bp') {
-      const pair = parts.length >= 4 ? [parts[2], parts[3]] : String(parts[2]).split('/');
-      const sys = parseNum(pair[0]); const dia = parseNum(pair[1]);
-      if (sys === null || dia === null) { bad.push(n + 1); return; }
+      const pair = parts.length >= 4 && /\d/.test(parts[3]) ? [parts[2], parts[3]] : String(parts[2]).split('/');
+      const sys = parseNum(splitValue(pair[0]).num); const dia = parseNum(splitValue(pair[1] || '').num);
+      if (sys === null || dia === null) { fail(n, line); return; }
       out.bp.push({ date: when.date, ts: when.ts, sys: Math.round(sys), dia: Math.round(dia) });
       return;
     }
-    // ganze Zahlen mit Tausenderpunkt (7.450 Schritte) nicht als Dezimalzahl lesen
-    const intKind = kind === 'steps' || kind === 'activeKcal' || kind === 'restingHr';
-    const v = kind === 'sleep' ? parseSleepMinutes(parts[2]) : intKind ? parseIntLoose(parts[2]) : parseNum(parts[2]);
-    if (v === null) { bad.push(n + 1); return; }
-    if (kind === 'glucose' || kind === 'weight') out[kind].push({ date: when.date, ts: when.ts, value: kind === 'weight' ? Math.round(v * 100) / 100 : Math.round(/mmol/i.test(parts[3] || '') ? v * 18.016 : v) });
-    else out[kind].push({ date: when.date, value: Math.round(v) });
+    if (kind === 'bpSys' || kind === 'bpDia') {
+      const v = parseNum(splitValue(parts[2]).num);
+      if (v === null) { fail(n, line); return; }
+      const key = Math.floor(when.ts / 60000);
+      const e = bpHalf.get(key) || { date: when.date, ts: when.ts };
+      e[kind === 'bpSys' ? 'sys' : 'dia'] = Math.round(v);
+      bpHalf.set(key, e);
+      return;
+    }
+    const { num, unit } = splitValue(parts[2]);
+    const unitAll = `${unit} ${parts.slice(3).join(' ')}`;
+    let v;
+    if (kind === 'sleep') v = parseSleepLoose(parts[2]);
+    else if (kind === 'steps' || kind === 'activeKcal' || kind === 'restingHr') v = parseIntLoose(num);   // „7.450“ ist keine Dezimalzahl
+    else v = parseNum(num);
+    if (v === null || !Number.isFinite(v)) { fail(n, line); return; }
+    if (kind === 'activeKcal' && /\bkj\b/i.test(unitAll)) v /= 4.184;
+    if (kind === 'weight') {
+      if (/\b(lb|lbs|pfund)\b/i.test(unitAll)) v *= 0.45359237;
+      out.weight.push({ date: when.date, ts: when.ts, value: Math.round(v * 100) / 100 });
+    } else if (kind === 'glucose') {
+      out.glucose.push({ date: when.date, ts: when.ts, value: Math.round(/mmol/i.test(unitAll) ? v * 18.016 : v) });
+    } else {
+      const map = daily[kind];
+      const cur = map.get(when.date) || [];
+      cur.push(v);
+      map.set(when.date, cur);
+    }
   });
-  return { data: out, lines: lines.length, bad };
+  for (const [k, map] of Object.entries(daily)) {
+    for (const [date, vals] of map) {
+      const total = k === 'restingHr' ? meanOf(vals) : vals.reduce((a, b) => a + b, 0);
+      out[k].push({ date, value: Math.round(total) });
+    }
+    out[k].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  for (const e of bpHalf.values()) {
+    if (e.sys !== undefined && e.dia !== undefined) out.bp.push({ date: e.date, ts: e.ts, sys: e.sys, dia: e.dia });
+  }
+  out.bp.sort((a, b) => a.ts - b.ts);
+  return { data: out, lines: lines.length, bad, badText };
 }
 
 /**

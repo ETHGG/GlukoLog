@@ -74,9 +74,17 @@ async function check(name, fn, ctxOptions = {}) {
   }
 }
 
-const open = async (page) => {
+/** App öffnen; die Einführung beim allerersten Start wird übersprungen (eigener Test unten). */
+const open = async (page, { intro = false } = {}) => {
   await page.goto(BASE);
   await page.waitForSelector('.page-title');
+  if (intro) return;
+  // window.__GLUKOLOG__ wird erst nach dem Öffnen der Einführung gesetzt – danach ist der Stand eindeutig
+  await page.waitForFunction(() => window.__GLUKOLOG__);
+  if (await page.locator('.sheet[data-sheet="intro"]').count()) {
+    await page.locator('.sheet.open[data-sheet="intro"] button', { hasText: 'Überspringen' }).click();
+    await page.waitForFunction(() => window.__GLUKOLOG__ && window.__GLUKOLOG__.S.introDone && !document.querySelector('.sheet[data-sheet="intro"]'));
+  }
 };
 const tab = async (page, name) => { await page.click(`#tabbar [data-tab="${name}"]`); await page.waitForTimeout(80); };
 const sub = async (page, name) => { await tab(page, 'more'); await page.click(`[data-act="go-sub"][data-sub="${name}"]`); await page.waitForTimeout(80); };
@@ -369,7 +377,7 @@ await check('Blutzucker: unplausible Werte nachfragen oder ablehnen, mmol/L mit 
   assert.equal(await page.evaluate(() => window.__GLUKOLOG__.S.glucose[0].mgdl), 15);
   // mmol/L
   await page.evaluate(() => window.__GLUKOLOG__.Storage.clearAll());
-  await page.reload();
+  await open(page);   // leere Datenbank = erster Start: Einführung überspringen
   await sub(page, 'settings');
   await page.click('[data-act="set-unit"][data-unit="mmol"]');
   await tab(page, 'today');
@@ -1295,6 +1303,110 @@ await check('Arztbericht: alle Abschnitte, 14/30/90 Tage, Fußzeile, Druckansich
   await page.waitForTimeout(150);
   assert.ok(await page.locator('.report').count());
 }, { width: 320, scheme: 'dark', clock: NOON });
+
+await check('Einführung beim ersten Start, Beispieldaten, Hilfe & Anleitungen, Kurzbefehl-Anleitung (320 pt)', async (page) => {
+  await open(page, { intro: true });
+  await page.waitForSelector('.sheet.open[data-sheet="intro"]');
+  const sheet = page.locator('.sheet.open[data-sheet="intro"]');
+  assert.equal((await sheet.locator('.sheet-title').textContent()).trim(), 'Willkommen bei GlukoLog');
+  assert.ok((await sheet.textContent()).includes('Persönliches Tagebuch, kein Medizinprodukt.'));
+  await layoutChecks(page, 'Einführung Seite 1');
+  const titles = [];
+  for (let i = 0; i < 4; i++) {
+    await sheetBtn(page, 'Weiter').click();
+    await page.waitForTimeout(120);
+    titles.push((await sheet.locator('.sheet-title').textContent()).trim());
+    await layoutChecks(page, `Einführung Seite ${i + 2}`);
+  }
+  assert.deepEqual(titles, ['Wie eine App starten', 'Deine Zielwerte', 'So trägst du ein', 'Sichern, mitnehmen, zeigen']);
+  const t = (await sheet.textContent()).replace(/\u00a0/g, ' ');
+  for (const w of ['Rechner', 'Vorschlag', 'gefährlich', 'gesund']) assert.ok(!t.includes(w), w);
+  // Zurück und wieder vor
+  await sheetBtn(page, 'Zurück').click();
+  assert.equal((await sheet.locator('.sheet-title').textContent()).trim(), 'So trägst du ein');
+  await sheetBtn(page, 'Weiter').click();
+  // Beispieldaten aus der Einführung
+  await sheetBtn(page, 'Beispieldaten ansehen').click();
+  await page.waitForFunction(() => !document.querySelector('.sheet[data-sheet="intro"]'));
+  assert.ok(await page.locator('[data-key="demo-banner"]').count(), 'Beispieldaten an');
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.sheet[data-sheet="intro"]').count(), 0, 'nur beim ersten Start');
+  assert.equal(await page.locator('[data-key="intro-hint"]').count(), 0, 'kein Hinweis nach der Einführung');
+  // Hilfe & Anleitungen
+  await sub(page, 'help');
+  assert.equal((await page.textContent('.page-title')).trim(), 'Hilfe & Anleitungen');
+  await layoutChecks(page, 'Hilfe');
+  await page.click('[data-key="help-health"] summary');
+  await page.waitForTimeout(150);
+  assert.ok(await page.locator('[data-key="help-health"][open]').count(), 'Antwort klappt auf');
+  await page.locator('[data-key="help-health"] button', { hasText: 'Kurzbefehl einrichten' }).click();
+  await page.waitForSelector('.sheet.open[data-sheet="hi-howto"]');
+  const how = await page.textContent('.sheet.open[data-sheet="hi-howto"]');
+  for (const w of ['Health-Samples suchen', 'Wiederholen mit jedem Objekt', 'Zu Variable hinzufügen', 'In Zwischenablage kopieren', 'Ruheherzfrequenz']) assert.ok(how.includes(w), w);
+  await layoutChecks(page, 'Kurzbefehl-Anleitung');
+  await closeSheets(page);
+  // Einführung jederzeit über Mehr
+  await tab(page, 'more');
+  await page.click('[data-act="intro-open"]');
+  await page.waitForSelector('.sheet.open[data-sheet="intro"]');
+  await closeSheets(page);
+}, { width: 320 });
+
+await check('Bestehende Nutzer: einmaliger Hinweis auf die Einführung, ausblendbar', async (page) => {
+  await page.goto(BASE);
+  await page.waitForSelector('.page-title');
+  // Stand wie vor 0.8.0: Einstellungen und Daten vorhanden, Einführung nie gesehen
+  await page.evaluate(async () => {
+    const { Storage } = window.__GLUKOLOG__;
+    await Storage.put('glucose', { id: 'g1', ts: new Date(2026, 11, 3, 8, 0).getTime(), mgdl: 120, source: 'manual', context: '', note: '' });
+    await Storage.setMeta('introDone', null);
+  });
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.sheet[data-sheet="intro"]').count(), 0, 'kein Zwangsdialog');
+  assert.ok(await page.locator('[data-key="intro-hint"]').count(), 'Hinweis auf Heute');
+  await page.locator('[data-key="intro-hint"] button', { hasText: 'Ausblenden' }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('[data-key="intro-hint"]').count(), 0);
+  await page.reload();
+  await page.waitForSelector('.page-title');
+  assert.equal(await page.locator('[data-key="intro-hint"]').count(), 0, 'bleibt weg');
+});
+
+await check('Apple Health: Kurzbefehl-Text aus der Zwischenablage über „+“ holen, Vorschau, übernehmen (320 pt dunkel)', async (page) => {
+  await open(page);
+  await page.evaluate(() => navigator.clipboard.writeText([
+    'Schritte; 3. Dez. 2026 um 00:00; 7.450 Schritte',
+    'Ruheherzfrequenz; 02.12.2026, 00:00; 61 Schläge/min',
+    'Blutdruck systolisch; 03.12.2026 07:15; 134',
+    'Blutdruck diastolisch; 03.12.2026 07:15; 86',
+    'quatsch ohne Format'
+  ].join('\n')));
+  await page.click('#fab');
+  await page.waitForTimeout(350);
+  await page.locator('.sheet.open .quick-tile', { hasText: 'Health holen' }).click();
+  await page.waitForSelector('.sheet.open[data-sheet="hi"] .preview-table');
+  const t = await page.textContent('.sheet.open[data-sheet="hi"]');
+  assert.ok(t.includes('Nicht gelesen: 1 Zeile'), t);
+  assert.ok(t.includes('quatsch ohne Format'), 'Zeile wird gezeigt');
+  await layoutChecks(page, 'Health-Vorschau');
+  await sheetBtn(page, 'übernehmen').click();
+  await page.waitForTimeout(400);
+  const got = await page.evaluate(() => {
+    const { S } = window.__GLUKOLOG__;
+    return { steps: (S.daily.get('2026-12-03') || {}).steps, hr: (S.daily.get('2026-12-02') || {}).restingHr, bp: S.vitals.map((v) => `${v.sys}/${v.dia}`) };
+  });
+  assert.deepEqual(got, { steps: 7450, hr: 61, bp: ['134/86'] });
+  // Leere Zwischenablage: verständlicher Hinweis statt Fehler
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await sub(page, 'health');
+  await page.click('[data-key="health-import"] [data-act="hi-clip"]');
+  await page.waitForSelector('.sheet.open[data-sheet="hi"] [data-error]:not([hidden])');
+  assert.ok((await page.textContent('.sheet.open[data-sheet="hi"] [data-error]')).includes('Zwischenablage ist leer'));
+}, { width: 320, scheme: 'dark', permissions: ['clipboard-read', 'clipboard-write'] });
 
 /** Zahlen, Daten und Werte mit Einheit dürfen nie über zwei Zeilen zerfallen (Wörter dürfen an Silben getrennt werden). */
 async function brokenNumbers(page, root = '#view') {

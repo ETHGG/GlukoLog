@@ -33,6 +33,7 @@ import { viewBody, bodyTodayKv, syncTargetFromProfile } from './view-body.js';
 import { viewHealth, loadHealth, medsTodayKv, sleepTodayKv } from './view-health.js';
 import { viewNutritionStats, viewBodyStats, viewHealthStats, correlationCard, daysSeg } from './view-stats-more.js';
 import { viewReport } from './view-report.js';
+import { openIntro, introHint, viewHelp } from './view-intro.js';
 import {
   S, Actions, render, setRenderer, Form, fieldVal, chipGroup, showFormError, closeSheetIf, pageHead, navRow, updateDaily, nowTime, dayLabel,
   hypoBanner, zoneBadge, INFO
@@ -58,6 +59,7 @@ async function loadAll() {
   S.settings = normSettings(meta.settings);
   S.lastBackupAt = meta.lastBackupAt || null;
   S.seenChangelog = meta.seenChangelog || null;
+  S.introDone = meta.introDone || null;
   S.snapshot = meta.preUpdateSnapshot ? snapshotInfo(meta.preUpdateSnapshot) : null;
   if (!meta.settings) await Storage.setMeta('settings', S.settings);
   S.nutriLog = normEntryList(meta.nutriLog);
@@ -122,7 +124,7 @@ async function takeSnapshot(reason, toBuild = APP_BUILD) {
 
 /* ---------- Kopfzeile & Tabs ---------- */
 const TAB_TITLES = { today: 'Heute', food: 'Ernährung', training: 'Training', stats: 'Statistik', more: 'Mehr' };
-const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte', body: 'Körper & Gewicht', health: 'Gesundheit', report: 'Arztbericht' };
+const SUB_TITLES = { settings: 'Einstellungen', data: 'Daten & Backup', plan: 'Trainingsplan', library: 'Übungen & Geräte', body: 'Körper & Gewicht', health: 'Gesundheit', report: 'Arztbericht', help: 'Hilfe' };
 
 function renderTopbar() {
   const title = S.sub ? SUB_TITLES[S.sub] : TAB_TITLES[S.tab];
@@ -149,6 +151,7 @@ function renderView() {
   else if (S.tab === 'more' && S.sub === 'body') out = viewBody();
   else if (S.tab === 'more' && S.sub === 'health') out = viewHealth();
   else if (S.tab === 'more' && S.sub === 'report') out = viewReport();
+  else if (S.tab === 'more' && S.sub === 'help') out = viewHelp();
   else if (S.tab === 'today') out = viewToday();
   else if (S.tab === 'food') out = moduleOn(S.settings, 'nutrition') ? viewFood() : viewPlaceholder('food');
   else if (S.tab === 'training') out = moduleOn(S.settings, 'training') ? viewTraining() : viewPlaceholder('training');
@@ -222,6 +225,7 @@ function viewToday() {
       </div>
     </div>
     ${updateBanner()}
+    ${totalRecords() > 0 ? introHint() : ''}
     ${S.hasDemo ? html`<div class="banner info" data-key="demo-banner">${icon('sparkle')}<div class="banner-body"><p class="banner-title">Beispieldaten sind an</p><p>Ausschalten unter Mehr › Einstellungen.</p></div></div>` : ''}
     ${moduleOn(st, 'glucose') ? hypoBanner(latestToday) : ''}
     ${backupReminder()}
@@ -414,8 +418,9 @@ Actions.quick = () => {
     { mod: 'meds', act: 'med-quick', iconName: 'pill', label: 'Medikament', color: '#ff2d55' },
     { mod: 'body', act: 'bw-new', iconName: 'scale', label: 'Gewicht', color: '#5856d6' },
     { mod: 'bp', act: 'bp-new', iconName: 'heart', label: 'Blutdruck', color: '#af52de' },
-    { mod: 'mood', act: 'mood-new', iconName: 'smile', label: 'Stimmung', color: '#ff9500' }
-  ].filter((t) => moduleOn(st, t.mod));
+    { mod: 'mood', act: 'mood-new', iconName: 'smile', label: 'Stimmung', color: '#ff9500' },
+    { mod: ['activity', 'sleep', 'body', 'bp'], act: 'hi-clip', iconName: 'upload', label: 'Health holen', color: '#ff2d55' }
+  ].filter((t) => (Array.isArray(t.mod) ? t.mod.some((m) => moduleOn(st, m)) : moduleOn(st, t.mod)));
   openSheet({
     id: 'quick',
     title: 'Schnell eintragen',
@@ -719,6 +724,10 @@ function viewMore() {
     </div>
     <div class="list" data-key="more-report">
       ${navRow({ act: 'go-sub', data: { sub: 'report' }, iconName: 'chart', title: 'Arztbericht', sub: `druckbar · Vorgabe ${S.settings.reportDays} Tage`, color: '#5856d6' })}
+    </div>
+    <div class="list" data-key="more-help">
+      ${navRow({ act: 'go-sub', data: { sub: 'help' }, iconName: 'info', title: 'Hilfe & Anleitungen', sub: 'Installieren, Sichern, Sensor-CSV, Apple Health, Arztbericht', color: '#34c759' })}
+      ${navRow({ act: 'intro-open', iconName: 'sparkle', title: 'Einführung', sub: 'Fünf kurze Seiten zum Start', color: '#ff9500' })}
     </div>
     <div class="list" data-key="more-info">
       ${navRow({ act: 'open-changelog', iconName: 'sparkle', title: 'Was ist neu?', value: unseen ? 'Neu' : `Version ${APP_VERSION}`, color: '#ff9500' })}
@@ -1280,7 +1289,7 @@ Actions['reset-all'] = async () => {
   await Storage.clearAll();
   try { localStorage.removeItem(THEME_KEY); } catch (_) { /* egal */ }
   // Auch im Arbeitsspeicher alles zurück (loadAll liest die nun leere Datenbank)
-  Object.assign(S, { importPreview: null, csv: null, hi: null, medDay: null, wgEdit: null, weightGoals: null, medications: [], netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
+  Object.assign(S, { importPreview: null, csv: null, hi: null, medDay: null, wgEdit: null, weightGoals: null, medications: [], netDraft: null, drafts: null, draft: null, trainingDay: null, hmSel: null, progressKey: null, introStep: 0, helpOpen: null, sub: null, tab: 'today', day: todayIso(), foodDay: todayIso(), foodQuery: '' });
   await loadAll();
   await Storage.setMeta('appBuild', APP_BUILD);
   applyTheme();
@@ -1373,6 +1382,7 @@ async function boot() {
   await Storage.init();
   Storage.onWriteError = () => toast('Speichern fehlgeschlagen – ist der Gerätespeicher voll?');
   const meta = await loadAll();
+  const firstStart = !meta.settings && !meta.introDone;
   applyTheme();
   // Neue Version zum ersten Mal gestartet: Schnappschuss, falls er vor dem Update nicht möglich war
   if (meta.appBuild && meta.appBuild !== APP_BUILD) {
@@ -1391,6 +1401,7 @@ async function boot() {
   initDragSort();
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && topSheet()) closeSheet(); });
   render();
+  if (firstStart) openIntro(0);   // Einführung beim allerersten Start
   registerSW();
   window.__GLUKOLOG__ = { S, Storage, render, build: APP_BUILD };
 }
