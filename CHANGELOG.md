@@ -2,6 +2,13 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.9.1 – 04.12.2026 · Pro-Max-Prüfung
+- Alle Seiten und Sheets bei 402, 430 und 440 pt (17 Pro, 15 Pro Max, 16/17 Pro Max) mit nachgestellten
+  Safe Areas (Dynamic Island oben, Home-Leiste unten), hell und dunkel, als Bildschirmfotos geprüft.
+- Tageskarte: „Unterzuckerungen“ mit weicher Trennung – stieß bei 440 pt in drei Spalten an den Kachelrand.
+- Ausprobiert und verworfen: schmalere Kacheln (drei Spalten ab 402 pt) – Werte wie „−0,84 kg/Woche“ brachen dann
+  mitten im Wort.
+
 ## 0.9.0 – 04.12.2026 · Design: Diagramme, kleine iPhones, Einführung
 Grundlage: Prüfung aller Hauptseiten und Sheets als Bildschirmfotos (375 pt hell, 320 pt dunkel/hell, 440 pt mit
 135 % Schrift) und die Regeln für Datengrafiken (eine y-Achse, 2-px-Linien, Punkte ≥ 8 px mit Ring, Haarlinien-Raster,
