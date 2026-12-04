@@ -30,10 +30,13 @@ details.help-item[open] > summary .chev { transform: rotate(90deg); }
 .help-body > p:first-child { margin-top: 0; }
 
 /* Kurzbefehl-Anleitung */
-.sc-table { width: 100%; border-collapse: collapse; font-size: .875rem; margin: 8px 0; }
+.sc-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .875rem; margin: 8px 0; }
 .sc-table th, .sc-table td { text-align: left; padding: 6px 6px 6px 0; border-bottom: 1px solid var(--separator); vertical-align: top; overflow-wrap: break-word; hyphens: auto; }
+/* Erste Spalte nicht zerquetschen: sonst trennt iOS „Ruhe-herz-fre-quenz“. */
+.sc-table td:first-child, .sc-table th:first-child { width: 36%; hyphens: manual; }
+.sc-table td:last-child, .sc-table th:last-child { width: 4.2em; padding-right: 0; }
 .sc-table th { font-weight: 500; color: var(--text-2); }
-.sc-chip { display: inline-block; font-family: ui-monospace, Menlo, monospace; font-size: .8125rem; background: var(--surface-2); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.sc-chip { display: inline-block; font-family: ui-monospace, Menlo, monospace; font-size: .8125rem; background: var(--surface-2); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; }
 .clip-box { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--surface-2); margin: 0 0 14px; }
 .clip-box p { margin: 0; }
 .bad-lines { font-family: ui-monospace, Menlo, monospace; font-size: .8125rem; background: var(--surface-2); border-radius: var(--r-sm); padding: 8px 10px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }

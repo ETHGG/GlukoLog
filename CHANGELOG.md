@@ -2,6 +2,22 @@
 
 In der App: **Mehr › Was ist neu?**
 
+## 0.8.0 – 04.12.2026 · Einführung, Hilfe, Apple-Health-Kurzbefehl
+- Einführung (js/view-intro.js, css/intro.css): fünf Seiten beim allerersten Start – Willkommen mit „kein
+  Medizinprodukt“, Home-Bildschirm (erkennt, ob schon installiert), eigene Zielwerte mit Sprung in die Zielwerte und
+  das eigene Vorgehen, Eintragen über „+“ und die Tabs, Sichern/Mitnehmen/Arztbericht, optional Beispieldaten.
+  Wiederholbar unter Mehr › Einführung. Wer GlukoLog schon nutzt, bekommt auf „Heute“ einmal einen ausblendbaren Hinweis.
+- Hilfe & Anleitungen (Mehr): acht aufklappbare Antworten mit Sprüngen zu den passenden Stellen.
+- Apple Health: „Aus Zwischenablage holen“ (liest direkt im Tipp, iOS fragt „Einsetzen“) im Plus-Menü und unter
+  Gesundheit; neue Anleitung „Kurzbefehl einrichten“ mit Aktionen, Tabelle Typ → Zeilenanfang → nach Tag gruppieren.
+- Kurzbefehl-Leser toleranter: Datum TT.MM.JJ(JJ), „3. Dez. 2026 um 07:10“, ISO mit Zeitzone, „Uhr“, AM/PM;
+  Werte mit Einheit (kg/lb, mmol/L, kJ, „7 Std. 20 Min.“); Health-Namen deutsch/englisch; Blutdruck aus getrennten
+  Zeilen systolisch/diastolisch; mehrere Zeilen je Tag addiert (Schritte, aktive kcal, Schlaf) bzw. gemittelt
+  (Ruhepuls); nicht lesbare Zeilen mit Text in der Vorschau.
+- Sheets können einen veränderlichen Titel haben.
+- Tests: tests/shortcut.test.mjs (4), drei neue Browser-Tests (Einführung/Hilfe, Hinweis für bestehende Nutzer,
+  Zwischenablage-Import); die Browser-Tests überspringen die Einführung beim Öffnen einer leeren Datenbank.
+
 ## 0.7.0 – 03.12.2026 · Etappe 7: Feinschliff & unabhängige Prüfung
 Zwei Prüf-Agenten ohne Vorwissen über den Code (A: Daten und Rechenlogik, B: Regeln, Darstellung, Barrierefreiheit,
 Sicherheit). Jeder bestätigte Befund ist behoben und mit einem Test abgesichert (tests/polish.test.mjs, 11 Tests;

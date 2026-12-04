@@ -417,7 +417,7 @@ function healthImportCard() {
 const SC_EXAMPLE = 'Schritte; 02.12.2026; 7450\nRuhepuls; 03.12.2026, 00:00; 64\nGewicht; 3. Dez. 2026 um 07:10; 154,2 kg\nBlutdruck; 03.12.2026 07:15; 134/86\nBlutzucker; 03.12.2026 07:30; 6,9 mmol/L';
 /** Typ in Health → Zeilenanfang im Kurzbefehl, nach Tag gruppieren? */
 const SC_TYPES = [
-  ['Schritte', 'Schritte;', true], ['Aktive Energie', 'Aktive kcal;', true], ['Ruheherzfrequenz', 'Ruhepuls;', true],
+  ['Schritte', 'Schritte;', true], ['Aktive Energie', 'Aktive kcal;', true], ['Ruhe\u00adherz\u00adfrequenz', 'Ruhepuls;', true],
   ['Gewicht', 'Gewicht;', false], ['Blutzucker', 'Blutzucker;', false],
   ['Blutdruck (systolisch)', 'Blutdruck systolisch;', false], ['Blutdruck (diastolisch)', 'Blutdruck diastolisch;', false]
 ];

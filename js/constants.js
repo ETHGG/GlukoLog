@@ -3,8 +3,8 @@
    Build-Kennung: identisch in index.html (meta), js/constants.js, sw.js, package.json
    ========================================================================== */
 
-export const APP_VERSION = '0.7.0';
-export const APP_BUILD = '0.7.0';
+export const APP_VERSION = '0.8.0';
+export const APP_BUILD = '0.8.0';
 export const BACKUP_APP_ID = 'GLUKOLOG';
 export const BACKUP_VERSION = 1;
 export const IRONLOG_APP_ID = 'IRONLOG_GYM_TRACKER';
@@ -123,6 +123,16 @@ export const STORE_LABELS = {
 };
 
 export const CHANGELOG = [
+  {
+    v: '0.8.0',
+    date: '2026-12-04',
+    items: [
+      'Neu: Einführung – fünf kurze Seiten beim ersten Start (Was ist GlukoLog, Home-Bildschirm, Zielwerte, Eintragen, Sichern). Jederzeit unter Mehr › Einführung.',
+      'Neu: Hilfe & Anleitungen unter Mehr – Installieren, Sichern und Umziehen, Sensor-CSV, Apple Health, Arztbericht als PDF, Datenschutz.',
+      'Apple Health per Kurzbefehl: ausführliche Anleitung mit den Aktionsnamen der Kurzbefehle-App und „Aus Zwischenablage holen“ – im Plus-Menü („Health holen“) und unter Gesundheit.',
+      'Der Kurzbefehl-Text darf jetzt das iPhone-Datumsformat („3. Dez. 2026 um 07:10“), Werte mit Einheit („84,2 kg“, „6,9 mmol/L“) und Health-Namen („Ruheherzfrequenz“, „Blutdruck systolisch“) enthalten. Nicht lesbare Zeilen werden angezeigt.'
+    ]
+  },
   {
     v: '0.7.0',
     date: '2026-12-03',

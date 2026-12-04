@@ -1343,7 +1343,7 @@ await check('Einführung beim ersten Start, Beispieldaten, Hilfe & Anleitungen, 
   assert.ok(await page.locator('[data-key="help-health"][open]').count(), 'Antwort klappt auf');
   await page.locator('[data-key="help-health"] button', { hasText: 'Kurzbefehl einrichten' }).click();
   await page.waitForSelector('.sheet.open[data-sheet="hi-howto"]');
-  const how = await page.textContent('.sheet.open[data-sheet="hi-howto"]');
+  const how = (await page.textContent('.sheet.open[data-sheet="hi-howto"]')).replace(/\u00ad/g, '');
   for (const w of ['Health-Samples suchen', 'Wiederholen mit jedem Objekt', 'Zu Variable hinzufügen', 'In Zwischenablage kopieren', 'Ruheherzfrequenz']) assert.ok(how.includes(w), w);
   await layoutChecks(page, 'Kurzbefehl-Anleitung');
   await closeSheets(page);
